@@ -16,6 +16,7 @@ from routes.market_prices import market_prices_bp
 from routes.favorites import favorites_bp
 from routes.farmer import farmer_bp
 from routes.search import search_bp
+from routes.payments import payments_bp
 
 # Configure structured JSON logging
 logger = configure_logging(debug=Config.DEBUG)
@@ -51,6 +52,7 @@ def create_app(config_class=Config) -> Flask:
     app.register_blueprint(favorites_bp, url_prefix="/api/favorites")
     app.register_blueprint(farmer_bp, url_prefix="/api/farmer")
     app.register_blueprint(search_bp, url_prefix="/api/search")
+    app.register_blueprint(payments_bp, url_prefix="/api/payments")
 
     # --------------------------------------------------------------------------
     # Request Logging
@@ -87,6 +89,7 @@ def create_app(config_class=Config) -> Flask:
                 "health": "/api/health",
                 "produce": "/api/produce",
                 "orders": "/api/orders",
+                "payments": "/api/payments",
                 "notifications": "/api/notifications"
             }
         }), 200

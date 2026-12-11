@@ -242,6 +242,26 @@
             <small id="addressError" class="error-message" style="display: none;"></small>
           </div>
 
+          <div class="form-group">
+            <label class="form-label">Payment Method *</label>
+            <div class="payment-method-group" id="modalPaymentMethodGroup">
+              <label class="payment-method-option active">
+                <input type="radio" name="modalPaymentMethod" value="online" checked />
+                <div class="payment-method-info">
+                  <strong>💳 Online Payment (Razorpay)</strong>
+                  <small>UPI, Debit/Credit Cards, Netbanking</small>
+                </div>
+              </label>
+              <label class="payment-method-option">
+                <input type="radio" name="modalPaymentMethod" value="cod" />
+                <div class="payment-method-info">
+                  <strong>💵 Cash on Delivery (COD)</strong>
+                  <small>Pay directly when harvest arrives</small>
+                </div>
+              </label>
+            </div>
+          </div>
+
           <div style="border-top: 1px dashed var(--border-color); padding-top: 12px; margin-top: 14px; display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 1rem; color: var(--text-muted);">Total Order Amount:</span>
             <strong id="orderEstimatedTotal" style="font-size: 1.3rem; color: var(--primary);">₹0</strong>
@@ -326,6 +346,7 @@
 
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="supabaseClient.js"></script>
   <script src="api.js"></script>
   <script src="app.js"></script>

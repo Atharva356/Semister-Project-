@@ -4,6 +4,7 @@ Handles secure order placement, role-based order queries, and status fulfillment
 """
 
 import logging
+import uuid
 from flask import Blueprint, g, jsonify, request
 from auth import require_auth, require_role
 from db import DatabaseError, db, serialize_order
@@ -96,6 +97,8 @@ def create_order():
             buyer_name=g.user_name,
             buyer_email=g.user_email,
             delivery_address=validated["delivery_address"],
+            payment_method=validated.get("payment_method", "cod"),
+            payment_group_id=f"PAY-{uuid.uuid4().hex[:10].upper()}" if validated.get("payment_method") == "online" else None,
             token=getattr(g, "token", None)
         )
         return jsonify({
@@ -130,6 +133,8 @@ def checkout_orders():
     created_orders = []
     delivery_address = validated["delivery_address"]
     items = validated["items"]
+    payment_method = validated.get("payment_method", "cod")
+    payment_group_id = f"PAY-{uuid.uuid4().hex[:10].upper()}" if payment_method == "online" else None
 
     try:
         for item in items:
@@ -140,6 +145,8 @@ def checkout_orders():
                 buyer_name=g.user_name,
                 buyer_email=g.user_email,
                 delivery_address=delivery_address,
+                payment_method=payment_method,
+                payment_group_id=payment_group_id,
                 token=getattr(g, "token", None)
             )
             created_orders.append(order)
@@ -148,7 +155,9 @@ def checkout_orders():
             "success": True,
             "message": f"Successfully placed {len(created_orders)} order(s)",
             "data": created_orders,
-            "orderIds": [o.get("orderId") or o.get("id") for o in created_orders]
+            "orderIds": [o.get("orderId") or o.get("id") for o in created_orders],
+            "paymentMethod": payment_method,
+            "paymentGroupId": payment_group_id or ""
         }), 201
     except ValueError as e:
         return jsonify({"success": False, "error": str(e)}), 400
@@ -230,6 +239,8 @@ def update_order_status(order_id):
             "message": f"Order status updated to '{new_status}'",
             "data": updated
         }), 200
+    except ValueError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
     except DatabaseError as e:
         logger.error(f"Error updating order status for {order_id}: {e}")
         return jsonify({"success": False, "error": f"Could not update status: {e}"}), 500

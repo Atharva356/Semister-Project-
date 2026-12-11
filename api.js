@@ -280,6 +280,42 @@
       async suggestions(q) {
         return apiFetch(`/api/search/suggestions?q=${encodeURIComponent(q)}`);
       }
+    },
+
+    // Payments endpoints (Razorpay + COD)
+    payments: {
+      async getConfig() {
+        return apiFetch("/api/payments/config", { silent: true });
+      },
+
+      async createOrder(orderIds) {
+        return apiFetch("/api/payments/create-order", {
+          method: "POST",
+          body: JSON.stringify({ orderIds: Array.isArray(orderIds) ? orderIds : [orderIds] })
+        });
+      },
+
+      async mockPay(razorpayOrderId) {
+        return apiFetch("/api/payments/mock-pay", {
+          method: "POST",
+          body: JSON.stringify({ razorpayOrderId })
+        });
+      },
+
+      async verify(payload) {
+        return apiFetch("/api/payments/verify", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+      },
+
+      async fail(razorpayOrderId, reason = "Payment cancelled or failed") {
+        return apiFetch("/api/payments/fail", {
+          method: "POST",
+          body: JSON.stringify({ razorpayOrderId, reason }),
+          silent: true
+        });
+      }
     }
   };
 

@@ -418,6 +418,8 @@ def serialize_order(order: Dict[str, Any]) -> Dict[str, Any]:
     """Converts order DB record (snake_case) to client JSON schema (camelCase)."""
     if not order:
         return {}
+    payment_method = order.get("payment_method") or order.get("paymentMethod") or "cod"
+    default_payment_status = "pending" if payment_method == "online" else "cod_pending"
     return {
         "id": str(order.get("id", "")),
         "orderId": order.get("order_id") or order.get("orderId"),
@@ -438,6 +440,12 @@ def serialize_order(order: Dict[str, Any]) -> Dict[str, Any]:
         "deliveryAddress": order.get("delivery_address") or order.get("deliveryAddress"),
         "estimatedDelivery": order.get("estimated_delivery") or order.get("estimatedDelivery"),
         "status": order.get("status"),
+        "paymentMethod": payment_method,
+        "paymentStatus": order.get("payment_status") or order.get("paymentStatus") or default_payment_status,
+        "paymentGroupId": order.get("payment_group_id") or order.get("paymentGroupId") or "",
+        "razorpayOrderId": order.get("razorpay_order_id") or order.get("razorpayOrderId") or "",
+        "razorpayPaymentId": order.get("razorpay_payment_id") or order.get("razorpayPaymentId") or "",
+        "paidAt": str(order.get("paid_at") or order.get("paidAt") or ""),
         "confirmedAt": str(order.get("confirmed_at") or order.get("confirmedAt") or ""),
         "dispatchedAt": str(order.get("dispatched_at") or order.get("dispatchedAt") or ""),
         "deliveredAt": str(order.get("delivered_at") or order.get("deliveredAt") or ""),
@@ -445,6 +453,29 @@ def serialize_order(order: Dict[str, Any]) -> Dict[str, Any]:
         "rejectedAt": str(order.get("rejected_at") or order.get("rejectedAt") or ""),
         "rejectionReason": order.get("rejection_reason") or order.get("rejectionReason") or "",
         "createdAt": str(order.get("created_at") or "")
+    }
+
+
+def serialize_payment(payment: Dict[str, Any]) -> Dict[str, Any]:
+    """Converts payment DB record (snake_case) to client JSON schema (camelCase)."""
+    if not payment:
+        return {}
+    return {
+        "id": str(payment.get("id", "")),
+        "paymentGroupId": payment.get("payment_group_id") or payment.get("paymentGroupId") or "",
+        "buyerId": str(payment.get("buyer_id") or payment.get("buyerId") or ""),
+        "orderIds": list(payment.get("order_ids") or payment.get("orderIds") or []),
+        "amountPaise": int(payment.get("amount_paise") or payment.get("amountPaise") or 0),
+        "amountInr": round(int(payment.get("amount_paise") or payment.get("amountPaise") or 0) / 100.0, 2),
+        "currency": payment.get("currency", "INR"),
+        "gateway": payment.get("gateway", "razorpay"),
+        "mode": payment.get("mode", "mock"),
+        "razorpayOrderId": payment.get("razorpay_order_id") or payment.get("razorpayOrderId") or "",
+        "razorpayPaymentId": payment.get("razorpay_payment_id") or payment.get("razorpayPaymentId") or "",
+        "status": payment.get("status", "created"),
+        "failureReason": payment.get("failure_reason") or payment.get("failureReason") or "",
+        "verifiedAt": str(payment.get("verified_at") or payment.get("verifiedAt") or ""),
+        "createdAt": str(payment.get("created_at") or payment.get("createdAt") or "")
     }
 
 
@@ -477,6 +508,7 @@ class Database:
         self._profiles_store: Dict[str, Dict[str, Any]] = {p["id"]: dict(p) for p in INITIAL_PROFILES}
         self._produce_store: List[Dict[str, Any]] = [dict(item) for item in INITIAL_PRODUCE]
         self._orders_store: List[Dict[str, Any]] = [dict(o) for o in INITIAL_ORDERS]
+        self._payments_store: List[Dict[str, Any]] = []
         self._notifications_store: List[Dict[str, Any]] = []
         self._reviews_store: List[Dict[str, Any]] = [dict(r) for r in INITIAL_REVIEWS]
         self._favorites_store: List[Dict[str, Any]] = []
@@ -508,6 +540,10 @@ class Database:
                 return
             except Exception as e:
                 logger.warning(f"Could not load reviews from Supabase: {e}")
+                for item in items:
+                    item["rating"] = None
+                    item["reviewCount"] = 0
+                return
 
         for item in items:
             pid = str(item.get("id"))
@@ -656,7 +692,7 @@ class Database:
                     response = query.order("created_at", desc=True).range(offset, offset + limit - 1).execute()
 
                 items = [serialize_produce(item) for item in (response.data or [])]
-                self._attach_ratings_to_produce(items, token)
+                self._attach_ratings_to_produce(items)
                 total_count = response.count if response.count is not None else len(items)
                 return items, total_count
             except Exception as e:
@@ -848,6 +884,8 @@ class Database:
         buyer_name: str,
         buyer_email: str,
         delivery_address: str,
+        payment_method: str = "cod",
+        payment_group_id: Optional[str] = None,
         token: Optional[str] = None
     ) -> Dict[str, Any]:
         """
@@ -855,6 +893,11 @@ class Database:
         In Supabase: executes place_order stored procedure with row locking & stock reduction.
         In Memory: executes validated atomic stock decrement and order creation.
         """
+        pm = (payment_method or "cod").strip().lower()
+        if pm not in ("online", "cod"):
+            raise ValueError("Invalid payment method. Must be 'online' or 'cod'.")
+        initial_payment_status = "pending" if pm == "online" else "cod_pending"
+
         if Config.is_supabase_configured():
             try:
                 client = self.get_client(token)
@@ -863,10 +906,26 @@ class Database:
                     "p_quantity": quantity,
                     "p_buyer_name": buyer_name,
                     "p_buyer_email": buyer_email,
-                    "p_delivery_address": delivery_address
+                    "p_delivery_address": delivery_address,
+                    "p_payment_method": pm,
+                    "p_payment_group_id": payment_group_id
                 }
                 try:
-                    response = client.rpc("place_order", rpc_params).execute()
+                    try:
+                        response = client.rpc("place_order", rpc_params).execute()
+                    except Exception as sig_err:
+                        if "PGRST202" in str(sig_err):
+                            # Retry legacy 5-param RPC signature if migration 12 hasn't been applied
+                            legacy_rpc_params = {
+                                "p_produce_id": produce_id,
+                                "p_quantity": quantity,
+                                "p_buyer_name": buyer_name,
+                                "p_buyer_email": buyer_email,
+                                "p_delivery_address": delivery_address
+                            }
+                            response = client.rpc("place_order", legacy_rpc_params).execute()
+                        else:
+                            raise sig_err
                     if response.data:
                         order_row = response.data
                         if isinstance(order_row, list) and len(order_row) > 0:
@@ -917,7 +976,10 @@ class Database:
                             "buyer_email": buyer_email,
                             "delivery_address": delivery_address,
                             "estimated_delivery": "3-5 Business Days",
-                            "status": "Pending"
+                            "status": "Pending",
+                            "payment_method": pm,
+                            "payment_status": initial_payment_status,
+                            "payment_group_id": payment_group_id
                         }
                         if f_id:
                             order_payload["farmer_id"] = f_id
@@ -926,38 +988,44 @@ class Database:
                             order_res = client.table("orders").insert(order_payload).execute()
                         except Exception as ins_err:
                             if "PGRST204" in str(ins_err) or "column" in str(ins_err) or "42703" in str(ins_err):
-                                # Fallback to legacy camelCase columns
-                                legacy_payload = {
-                                    "orderId": order_code,
-                                    "orderDate": order_date_str,
-                                    "produceName": prod_item["name"],
-                                    "category": prod_item.get("category"),
-                                    "quantity": quantity,
-                                    "unit": prod_item.get("unit", "Kg"),
-                                    "unitPrice": unit_price,
-                                    "totalPrice": total_price,
-                                    "farmerName": f_name,
-                                    "farmerLocation": f_loc,
-                                    "buyer_id": buyer_id,
-                                    "buyerName": buyer_name,
-                                    "buyerEmail": buyer_email,
-                                    "deliveryAddress": delivery_address,
-                                    "estimatedDelivery": "3-5 Business Days",
-                                    "status": "Pending"
+                                # Fallback without payment columns or legacy camelCase columns
+                                trimmed_payload = {
+                                    k: v for k, v in order_payload.items()
+                                    if k not in ("payment_method", "payment_status", "payment_group_id")
                                 }
-                                order_res = client.table("orders").insert(legacy_payload).execute()
+                                try:
+                                    order_res = client.table("orders").insert(trimmed_payload).execute()
+                                except Exception:
+                                    legacy_payload = {
+                                        "orderId": order_code,
+                                        "orderDate": order_date_str,
+                                        "produceName": prod_item["name"],
+                                        "category": prod_item.get("category"),
+                                        "quantity": quantity,
+                                        "unit": prod_item.get("unit", "Kg"),
+                                        "unitPrice": unit_price,
+                                        "totalPrice": total_price,
+                                        "farmerName": f_name,
+                                        "farmerLocation": f_loc,
+                                        "buyer_id": buyer_id,
+                                        "buyerName": buyer_name,
+                                        "buyerEmail": buyer_email,
+                                        "deliveryAddress": delivery_address,
+                                        "estimatedDelivery": "3-5 Business Days",
+                                        "status": "Pending"
+                                    }
+                                    order_res = client.table("orders").insert(legacy_payload).execute()
                             else:
                                 raise ins_err
 
                         if order_res.data:
                             created_order = order_res.data[0]
-                            # Create notification for farmer
                             target_farmer_id = f_id or created_order.get("farmer_id")
-                            if target_farmer_id:
+                            if target_farmer_id and pm == "cod":
                                 try:
                                     self.create_notification(
                                         user_id=target_farmer_id,
-                                        title="New Order Received",
+                                        title="New Order Received (COD)",
                                         message=f"Order #{order_code} placed by {buyer_name} for {quantity} {prod_item.get('unit', 'Kg')} of {prod_item['name']}.",
                                         order_id=order_code,
                                         token=token
@@ -1018,18 +1086,25 @@ class Database:
             "delivery_address": delivery_address,
             "estimated_delivery": "3-5 Business Days",
             "status": "Pending",
+            "payment_method": pm,
+            "payment_status": initial_payment_status,
+            "payment_group_id": payment_group_id or "",
+            "razorpay_order_id": "",
+            "razorpay_payment_id": "",
+            "paid_at": "",
             "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat()
         }
 
         self._orders_store.insert(0, order_record)
 
-        # Send notification to farmer
-        self.create_notification(
-            user_id=order_record["farmer_id"],
-            title="New Order Received",
-            message=f"Order #{order_record['order_id']} placed by {buyer_name} for {quantity} {order_record['unit']} of {order_record['produce_name']}.",
-            order_id=order_record["order_id"]
-        )
+        # Send notification to farmer immediately for COD (online orders notify on payment verification)
+        if pm == "cod":
+            self.create_notification(
+                user_id=order_record["farmer_id"],
+                title="New Order Received (COD)",
+                message=f"Order #{order_record['order_id']} placed by {buyer_name} for {quantity} {order_record['unit']} of {order_record['produce_name']}.",
+                order_id=order_record["order_id"]
+            )
 
         return serialize_order(order_record)
 
@@ -1124,6 +1199,11 @@ class Database:
         farmer_id = str(target_order.get("farmer_id") or target_order.get("farmerId") or "")
         order_code = target_order.get("order_id") or order_id
         crop_name = target_order.get("produce_name") or "produce"
+        target_pm = target_order.get("payment_method") or target_order.get("paymentMethod") or "cod"
+        target_ps = target_order.get("payment_status") or target_order.get("paymentStatus") or ("pending" if target_pm == "online" else "cod_pending")
+
+        if new_status == "Confirmed" and target_pm == "online" and target_ps != "paid":
+            raise ValueError("Cannot confirm an online order until payment is completed.")
 
         if Config.is_supabase_configured():
             try:
@@ -1263,6 +1343,8 @@ class Database:
 
                 if new_status == "Cancelled":
                     self._orders_store[idx]["cancelled_at"] = now_iso
+                    if self._orders_store[idx].get("payment_status") == "paid":
+                        self._orders_store[idx]["payment_status"] = "refunded"
                     if previous_status != "Cancelled" and produce_id:
                         for p_idx, prod in enumerate(self._produce_store):
                             if prod.get("id") == produce_id:
@@ -1281,6 +1363,8 @@ class Database:
                 elif new_status == "Rejected":
                     self._orders_store[idx]["rejected_at"] = now_iso
                     self._orders_store[idx]["rejection_reason"] = reason or "Unable to fulfill"
+                    if self._orders_store[idx].get("payment_status") == "paid":
+                        self._orders_store[idx]["payment_status"] = "refunded"
                     if previous_status != "Rejected" and produce_id:
                         for p_idx, prod in enumerate(self._produce_store):
                             if prod.get("id") == produce_id:
@@ -1318,6 +1402,9 @@ class Database:
 
                 elif new_status == "Delivered":
                     self._orders_store[idx]["delivered_at"] = now_iso
+                    if (self._orders_store[idx].get("payment_method") or "cod") == "cod" and self._orders_store[idx].get("payment_status", "cod_pending") == "cod_pending":
+                        self._orders_store[idx]["payment_status"] = "paid"
+                        self._orders_store[idx]["paid_at"] = now_iso
                     if farmer_id:
                         self.create_notification(
                             user_id=farmer_id,
@@ -1336,6 +1423,274 @@ class Database:
                 return serialize_order(self._orders_store[idx])
 
         return None
+
+    # =========================================================================
+    # PAYMENT GATEWAY OPERATIONS
+    # =========================================================================
+
+    def get_orders_by_ids(
+        self, order_ids: List[str], buyer_id: Optional[str] = None, token: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Fetches multiple orders by order_id or id, optionally scoped to buyer_id."""
+        if not order_ids:
+            return []
+
+        if Config.is_supabase_configured():
+            try:
+                client = self.get_client(token)
+                # Fetch buyer orders and filter matching IDs safely
+                query = client.table("orders").select("*")
+                if buyer_id:
+                    query = query.eq("buyer_id", buyer_id)
+                res = query.execute()
+                rows = res.data or []
+                id_set = set(str(oid) for oid in order_ids)
+                return [
+                    r for r in rows
+                    if str(r.get("order_id") or "") in id_set or str(r.get("id") or "") in id_set
+                ]
+            except Exception as e:
+                logger.error(f"Supabase get_orders_by_ids failed: {e}", exc_info=True)
+                raise DatabaseError(str(e))
+
+        id_set = set(str(oid) for oid in order_ids)
+        matches = []
+        for o in self._orders_store:
+            if str(o.get("order_id") or "") in id_set or str(o.get("id") or "") in id_set:
+                if buyer_id and str(o.get("buyer_id") or "") != str(buyer_id):
+                    continue
+                matches.append(dict(o))
+        return matches
+
+    def create_payment_session(
+        self,
+        buyer_id: str,
+        order_ids: List[str],
+        amount_paise: int,
+        razorpay_order_id: str,
+        payment_group_id: str,
+        mode: str = "mock",
+        token: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Creates a payment record and links razorpay_order_id onto the target orders."""
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        payment_record = {
+            "id": str(uuid.uuid4()),
+            "payment_group_id": payment_group_id,
+            "buyer_id": buyer_id,
+            "order_ids": list(order_ids),
+            "amount_paise": int(amount_paise),
+            "currency": "INR",
+            "gateway": "razorpay",
+            "mode": mode,
+            "razorpay_order_id": razorpay_order_id,
+            "razorpay_payment_id": "",
+            "razorpay_signature": "",
+            "status": "created",
+            "failure_reason": "",
+            "verified_at": "",
+            "created_at": now_iso,
+            "updated_at": now_iso
+        }
+
+        if Config.is_supabase_configured():
+            try:
+                client = self.get_client(token)
+                insert_payload = {
+                    "payment_group_id": payment_group_id,
+                    "buyer_id": buyer_id,
+                    "order_ids": list(order_ids),
+                    "amount_paise": int(amount_paise),
+                    "currency": "INR",
+                    "gateway": "razorpay",
+                    "mode": mode,
+                    "razorpay_order_id": razorpay_order_id,
+                    "status": "created"
+                }
+                res = client.table("payments").insert(insert_payload).execute()
+                try:
+                    client.rpc("attach_razorpay_order", {
+                        "p_order_ids": list(order_ids),
+                        "p_razorpay_order_id": razorpay_order_id,
+                        "p_payment_group_id": payment_group_id
+                    }).execute()
+                except Exception as attach_err:
+                    logger.warning(f"attach_razorpay_order RPC failed ({attach_err}), continuing with payments table record.")
+                if res.data:
+                    return serialize_payment(res.data[0])
+                return serialize_payment(payment_record)
+            except Exception as e:
+                logger.error(f"Supabase create_payment_session failed: {e}", exc_info=True)
+                raise DatabaseError(str(e))
+
+        # Memory DB
+        self._payments_store.insert(0, payment_record)
+        id_set = set(str(oid) for oid in order_ids)
+        for idx, o in enumerate(self._orders_store):
+            if str(o.get("order_id") or "") in id_set or str(o.get("id") or "") in id_set:
+                if str(o.get("buyer_id") or "") == str(buyer_id):
+                    self._orders_store[idx]["razorpay_order_id"] = razorpay_order_id
+                    self._orders_store[idx]["payment_group_id"] = payment_group_id
+                    self._orders_store[idx]["payment_status"] = "pending"
+        return serialize_payment(payment_record)
+
+    def get_payment_by_razorpay_order_id(
+        self, razorpay_order_id: str, token: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Retrieves a raw payment record by its Razorpay order ID."""
+        if Config.is_supabase_configured():
+            try:
+                client = self.get_client(token)
+                res = client.table("payments").select("*").eq("razorpay_order_id", razorpay_order_id).execute()
+                return res.data[0] if res.data else None
+            except Exception as e:
+                logger.error(f"Supabase get_payment_by_razorpay_order_id failed: {e}", exc_info=True)
+                raise DatabaseError(str(e))
+
+        for p in self._payments_store:
+            if p.get("razorpay_order_id") == razorpay_order_id:
+                return dict(p)
+        return None
+
+    def mark_payment_paid(
+        self,
+        razorpay_order_id: str,
+        razorpay_payment_id: str,
+        razorpay_signature: str,
+        buyer_id: Optional[str] = None,
+        token: Optional[str] = None
+    ) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+        """Marks payment as paid, updates all linked orders, and notifies farmers."""
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+        if Config.is_supabase_configured():
+            try:
+                client = self.get_client(token)
+                orders_res = client.rpc("verify_order_payment", {
+                    "p_razorpay_order_id": razorpay_order_id,
+                    "p_razorpay_payment_id": razorpay_payment_id,
+                    "p_razorpay_signature": razorpay_signature
+                }).execute()
+                updated_orders = [serialize_order(o) for o in (orders_res.data or [])]
+                payment_row = self.get_payment_by_razorpay_order_id(razorpay_order_id, token=token)
+
+                for ord_item in updated_orders:
+                    f_id = ord_item.get("farmerId")
+                    if f_id:
+                        try:
+                            self.create_notification(
+                                user_id=f_id,
+                                title="New Paid Order Received",
+                                message=f"Order #{ord_item['orderId']} (Online Paid ₹{ord_item['totalPrice']}) placed by {ord_item.get('buyerName', 'Buyer')} for {ord_item['quantity']} {ord_item.get('unit', 'Kg')} of {ord_item['produceName']}.",
+                                order_id=ord_item["orderId"],
+                                token=token
+                            )
+                        except Exception:
+                            pass
+
+                return (serialize_payment(payment_row) if payment_row else None), updated_orders
+            except Exception as e:
+                logger.error(f"Supabase mark_payment_paid failed: {e}", exc_info=True)
+                raise DatabaseError(str(e))
+
+        # Memory DB
+        updated_payment = None
+        already_paid = False
+        target_order_ids: List[str] = []
+        for idx, p in enumerate(self._payments_store):
+            if p.get("razorpay_order_id") == razorpay_order_id:
+                if buyer_id and str(p.get("buyer_id") or "") != str(buyer_id):
+                    return None, []
+                already_paid = p.get("status") == "paid"
+                target_order_ids = list(p.get("order_ids") or [])
+                if not already_paid:
+                    self._payments_store[idx]["status"] = "paid"
+                    self._payments_store[idx]["razorpay_payment_id"] = razorpay_payment_id
+                    self._payments_store[idx]["razorpay_signature"] = razorpay_signature
+                    self._payments_store[idx]["verified_at"] = now_iso
+                    self._payments_store[idx]["updated_at"] = now_iso
+                updated_payment = serialize_payment(self._payments_store[idx])
+                break
+
+        if not updated_payment:
+            return None, []
+
+        id_set = set(str(oid) for oid in target_order_ids)
+        updated_orders: List[Dict[str, Any]] = []
+        for idx, o in enumerate(self._orders_store):
+            matches_rzp = o.get("razorpay_order_id") == razorpay_order_id
+            matches_id = str(o.get("order_id") or "") in id_set or str(o.get("id") or "") in id_set
+            if matches_rzp or matches_id:
+                if buyer_id and str(o.get("buyer_id") or "") != str(buyer_id):
+                    continue
+                if o.get("payment_status") != "paid":
+                    self._orders_store[idx]["payment_status"] = "paid"
+                    self._orders_store[idx]["razorpay_order_id"] = razorpay_order_id
+                    self._orders_store[idx]["razorpay_payment_id"] = razorpay_payment_id
+                    self._orders_store[idx]["paid_at"] = now_iso
+                    if not already_paid and o.get("farmer_id"):
+                        self.create_notification(
+                            user_id=o["farmer_id"],
+                            title="New Paid Order Received",
+                            message=f"Order #{o['order_id']} (Online Paid ₹{o['total_price']}) placed by {o.get('buyer_name', 'Buyer')} for {o['quantity']} {o.get('unit', 'Kg')} of {o['produce_name']}.",
+                            order_id=o["order_id"]
+                        )
+                updated_orders.append(serialize_order(self._orders_store[idx]))
+
+        return updated_payment, updated_orders
+
+    def mark_payment_failed(
+        self,
+        razorpay_order_id: str,
+        reason: str = "Payment failed or cancelled",
+        buyer_id: Optional[str] = None,
+        token: Optional[str] = None
+    ) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+        """Marks an unpaid payment session and linked orders as failed."""
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+        if Config.is_supabase_configured():
+            try:
+                client = self.get_client(token)
+                orders_res = client.rpc("mark_order_payment_failed", {
+                    "p_razorpay_order_id": razorpay_order_id,
+                    "p_reason": reason or "Payment failed or cancelled"
+                }).execute()
+                updated_orders = [serialize_order(o) for o in (orders_res.data or [])]
+                payment_row = self.get_payment_by_razorpay_order_id(razorpay_order_id, token=token)
+                return (serialize_payment(payment_row) if payment_row else None), updated_orders
+            except Exception as e:
+                logger.error(f"Supabase mark_payment_failed failed: {e}", exc_info=True)
+                raise DatabaseError(str(e))
+
+        updated_payment = None
+        target_order_ids: List[str] = []
+        for idx, p in enumerate(self._payments_store):
+            if p.get("razorpay_order_id") == razorpay_order_id:
+                if buyer_id and str(p.get("buyer_id") or "") != str(buyer_id):
+                    return None, []
+                target_order_ids = list(p.get("order_ids") or [])
+                if p.get("status") != "paid":
+                    self._payments_store[idx]["status"] = "failed"
+                    self._payments_store[idx]["failure_reason"] = reason or "Payment failed or cancelled"
+                    self._payments_store[idx]["updated_at"] = now_iso
+                updated_payment = serialize_payment(self._payments_store[idx])
+                break
+
+        if not updated_payment:
+            return None, []
+
+        id_set = set(str(oid) for oid in target_order_ids)
+        updated_orders: List[Dict[str, Any]] = []
+        for idx, o in enumerate(self._orders_store):
+            if o.get("razorpay_order_id") == razorpay_order_id or str(o.get("order_id") or "") in id_set:
+                if buyer_id and str(o.get("buyer_id") or "") != str(buyer_id):
+                    continue
+                if o.get("payment_status") != "paid":
+                    self._orders_store[idx]["payment_status"] = "failed"
+                updated_orders.append(serialize_order(self._orders_store[idx]))
+
+        return updated_payment, updated_orders
 
     # =========================================================================
     # NOTIFICATIONS OPERATIONS

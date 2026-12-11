@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional, Tuple
 VALID_CATEGORIES = {"Vegetables", "Fruits", "Grains", "Pulses", "Spices"}
 VALID_UNITS = {"Kg", "Quintal", "Crates", "Ton"}
 VALID_ORDER_STATUSES = {"Pending", "Confirmed", "Dispatched", "Delivered", "Cancelled", "Rejected"}
+VALID_PAYMENT_METHODS = {"online", "cod"}
 
 # State machine transitions
 VALID_STATUS_TRANSITIONS = {
@@ -162,10 +163,16 @@ def validate_order_create(data: Dict[str, Any]) -> Tuple[bool, Optional[str], Op
     if not delivery_address or len(delivery_address) < 5 or len(delivery_address) > 300:
         return False, "Delivery address is required (between 5 and 300 characters)", None
 
+    raw_payment_method = data.get("paymentMethod") or data.get("payment_method") or "cod"
+    payment_method = str(raw_payment_method).strip().lower()
+    if payment_method not in VALID_PAYMENT_METHODS:
+        return False, "Invalid payment method. Must be 'online' or 'cod'", None
+
     validated = {
         "produce_id": produce_id,
         "quantity": round(quantity, 2),
-        "delivery_address": delivery_address
+        "delivery_address": delivery_address,
+        "payment_method": payment_method
     }
     return True, None, validated
 
@@ -227,9 +234,15 @@ def validate_checkout_create(data: Dict[str, Any]) -> Tuple[bool, Optional[str],
             "quantity": round(qty, 2)
         })
 
+    raw_payment_method = data.get("paymentMethod") or data.get("payment_method") or "cod"
+    payment_method = str(raw_payment_method).strip().lower()
+    if payment_method not in VALID_PAYMENT_METHODS:
+        return False, "Invalid payment method. Must be 'online' or 'cod'", None
+
     return True, None, {
         "delivery_address": delivery_address,
-        "items": validated_items
+        "items": validated_items,
+        "payment_method": payment_method
     }
 
 
@@ -262,4 +275,54 @@ def validate_review_create(data: Dict[str, Any]) -> Tuple[bool, Optional[str], O
         "order_id": order_id,
         "rating": rating,
         "comment": comment
+    }
+
+
+def validate_payment_create_order(data: Dict[str, Any]) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]]]:
+    """Validates payload for creating a Razorpay payment order for one or more AgriMandi orders."""
+    if not isinstance(data, dict):
+        return False, "Payload must be a JSON object", None
+
+    raw_order_ids = data.get("orderIds") or data.get("order_ids")
+    single_order_id = data.get("orderId") or data.get("order_id")
+
+    if raw_order_ids is None and single_order_id:
+        raw_order_ids = [single_order_id]
+
+    if not isinstance(raw_order_ids, list) or len(raw_order_ids) == 0:
+        return False, "At least one order ID is required in 'orderIds'", None
+
+    cleaned_ids = []
+    seen = set()
+    for oid in raw_order_ids:
+        val = str(oid or "").strip()
+        if not val:
+            return False, "Order IDs cannot contain empty values", None
+        if val not in seen:
+            seen.add(val)
+            cleaned_ids.append(val)
+
+    return True, None, {"order_ids": cleaned_ids}
+
+
+def validate_payment_verify(data: Dict[str, Any]) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]]]:
+    """Validates payload for verifying a Razorpay payment signature."""
+    if not isinstance(data, dict):
+        return False, "Payload must be a JSON object", None
+
+    rzp_order_id = str(data.get("razorpayOrderId") or data.get("razorpay_order_id") or "").strip()
+    rzp_payment_id = str(data.get("razorpayPaymentId") or data.get("razorpay_payment_id") or "").strip()
+    rzp_signature = str(data.get("razorpaySignature") or data.get("razorpay_signature") or "").strip()
+
+    if not rzp_order_id:
+        return False, "razorpayOrderId is required", None
+    if not rzp_payment_id:
+        return False, "razorpayPaymentId is required", None
+    if not rzp_signature:
+        return False, "razorpaySignature is required", None
+
+    return True, None, {
+        "razorpay_order_id": rzp_order_id,
+        "razorpay_payment_id": rzp_payment_id,
+        "razorpay_signature": rzp_signature
     }

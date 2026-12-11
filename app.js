@@ -389,6 +389,208 @@ function getStatusBadge(status) {
   return `<span class="badge ${badgeClass}" data-i18n="${key}">${escapeHtml(translated)}</span>`;
 }
 
+function getPaymentBadge(order) {
+  const pm = String((order && (order.paymentMethod || order.payment_method)) || "cod").toLowerCase();
+  const ps = String((order && (order.paymentStatus || order.payment_status)) || (pm === "online" ? "pending" : "cod_pending")).toLowerCase();
+
+  if (ps === "paid") {
+    return `<span class="payment-badge payment-badge-paid">✓ Paid${pm === "online" ? " (Online)" : " (COD)"}</span>`;
+  }
+  if (ps === "refunded") {
+    return `<span class="payment-badge payment-badge-refunded">↺ Refunded</span>`;
+  }
+  if (ps === "failed") {
+    return `<span class="payment-badge payment-badge-failed">✕ Payment Failed</span>`;
+  }
+  if (pm === "cod" || ps === "cod_pending") {
+    return `<span class="payment-badge payment-badge-cod">💵 Cash on Delivery</span>`;
+  }
+  return `<span class="payment-badge payment-badge-pending">⏳ Payment Pending</span>`;
+}
+
+function getPaymentMethodLabel(order) {
+  const pm = String((order && (order.paymentMethod || order.payment_method)) || "cod").toLowerCase();
+  return pm === "online" ? "Online Payment (Razorpay)" : "Cash on Delivery (COD)";
+}
+
+/**
+ * Orchestrates Razorpay payment for one or more pending online orders.
+ * Uses live Razorpay Checkout SDK when keys are configured, or opens
+ * the built-in Razorpay Test Simulator modal in offline/mock mode.
+ */
+async function initiateRazorpayPaymentFlow(orderIds, { onSuccess, onFailure } = {}) {
+  const ids = Array.isArray(orderIds) ? orderIds.filter(Boolean) : [orderIds].filter(Boolean);
+  if (ids.length === 0) {
+    if (typeof onFailure === "function") onFailure("No orders provided for payment.");
+    return;
+  }
+
+  const createResp = await window.agriMandiApi.payments.createOrder(ids);
+  if (!createResp.success || !createResp.data) {
+    const err = createResp.error || "Unable to initialize payment session.";
+    showToast(err, "error");
+    if (typeof onFailure === "function") onFailure(err);
+    return;
+  }
+
+  const session = createResp.data;
+
+  // Live Razorpay Checkout Mode
+  if (session.mode === "live" && typeof window.Razorpay === "function") {
+    let handled = false;
+    const rzp = new window.Razorpay({
+      key: session.keyId,
+      amount: session.amount,
+      currency: session.currency || "INR",
+      name: "AgriMandi",
+      description: `Direct Farm Order (${session.orderIds.join(", ")})`,
+      order_id: session.razorpayOrderId,
+      prefill: session.prefill || {},
+      theme: { color: "#2e7d32" },
+      handler: async function (response) {
+        handled = true;
+        const verifyResp = await window.agriMandiApi.payments.verify({
+          razorpayOrderId: response.razorpay_order_id,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature
+        });
+        if (verifyResp.success) {
+          showToast("Payment verified! Order confirmed with farmer.");
+          if (typeof onSuccess === "function") onSuccess(verifyResp.data);
+        } else {
+          const msg = verifyResp.error || "Payment verification failed.";
+          showToast(msg, "error");
+          if (typeof onFailure === "function") onFailure(msg);
+        }
+      },
+      modal: {
+        ondismiss: async function () {
+          if (handled) return;
+          await window.agriMandiApi.payments.fail(session.razorpayOrderId, "Payment modal closed by buyer");
+          if (typeof onFailure === "function") onFailure("Payment was cancelled. You can retry from My Orders.");
+        }
+      }
+    });
+
+    rzp.on("payment.failed", async function (resp) {
+      handled = true;
+      const reason = (resp && resp.error && resp.error.description) || "Payment failed";
+      await window.agriMandiApi.payments.fail(session.razorpayOrderId, reason);
+      showToast(reason, "error");
+      if (typeof onFailure === "function") onFailure(reason);
+    });
+
+    rzp.open();
+    return;
+  }
+
+  // Mock / Test Simulator Modal (when Razorpay live keys are not configured)
+  openMockRazorpayModal(session, { onSuccess, onFailure });
+}
+
+function openMockRazorpayModal(session, { onSuccess, onFailure } = {}) {
+  let modal = document.getElementById("mockRazorpayModal");
+  if (modal) modal.remove();
+
+  modal = document.createElement("div");
+  modal.className = "modal-overlay active";
+  modal.id = "mockRazorpayModal";
+  modal.innerHTML = `
+    <div class="modal-content" style="max-width: 440px;">
+      <div class="modal-header" style="background: linear-gradient(135deg, #1b5e20, #2e7d32); color: #fff; border-radius: var(--radius-lg) var(--radius-lg) 0 0;">
+        <div>
+          <h3 style="margin: 0; color: #fff; font-size: 1.05rem;">💳 AgriMandi Razorpay Checkout</h3>
+          <small style="opacity: 0.9;">Test Mode Simulator • Order(s): ${escapeHtml(session.orderIds.join(", "))}</small>
+        </div>
+        <button type="button" class="modal-close-btn" id="closeMockRzpModal" aria-label="Close" style="color: #fff;">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; background: var(--surface-alt); border-radius: var(--radius-md); margin-bottom: 14px;">
+          <span style="color: var(--text-muted); font-size: 0.9rem;">Payable Amount</span>
+          <strong style="font-size: 1.3rem; color: var(--primary);">${formatCurrency(session.amountInr)}</strong>
+        </div>
+
+        <div class="rzp-sim-tabs" id="rzpSimTabs">
+          <button type="button" class="rzp-sim-tab active" data-sim-tab="upi">📱 UPI</button>
+          <button type="button" class="rzp-sim-tab" data-sim-tab="card">💳 Card</button>
+          <button type="button" class="rzp-sim-tab" data-sim-tab="netbanking">🏦 Netbanking</button>
+        </div>
+
+        <div id="rzpSimPanel" style="padding: 12px; border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 14px; font-size: 0.88rem; color: var(--text-muted);">
+          Instant UPI via GPay / PhonePe / Paytm (Test VPA: <code>success@razorpay</code>)
+        </div>
+
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0;">
+          Razorpay live keys are not set in <code>backend/.env</code>, so this simulator signs and verifies your test payment using HMAC-SHA256 on the server.
+        </p>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button type="button" class="btn btn-outline btn-sm" id="mockRzpFailBtn" style="color: var(--danger); border-color: #fecaca;">
+          ✕ Simulate Failure
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" id="mockRzpPayBtn">
+          ✓ Pay ${formatCurrency(session.amountInr)} Now
+        </button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const tabDescriptions = {
+    upi: "Instant UPI via GPay / PhonePe / Paytm (Test VPA: <code>success@razorpay</code>)",
+    card: "Visa / Mastercard / RuPay Debit & Credit Cards (Test Card: <code>4111 •••• •••• 1111</code>)",
+    netbanking: "HDFC, SBI, ICICI, Axis & 40+ Indian Banks (Test Netbanking)"
+  };
+  modal.querySelectorAll(".rzp-sim-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      modal.querySelectorAll(".rzp-sim-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const tab = btn.getAttribute("data-sim-tab");
+      const panel = document.getElementById("rzpSimPanel");
+      if (panel) panel.innerHTML = tabDescriptions[tab] || tabDescriptions.upi;
+    });
+  });
+
+  const closeModal = () => modal.remove();
+
+  const handleFail = async (reason) => {
+    closeModal();
+    await window.agriMandiApi.payments.fail(session.razorpayOrderId, reason);
+    showToast(reason, "error");
+    if (typeof onFailure === "function") onFailure(reason);
+  };
+
+  document.getElementById("closeMockRzpModal").addEventListener("click", () => handleFail("Payment cancelled by buyer"));
+  document.getElementById("mockRzpFailBtn").addEventListener("click", () => handleFail("Simulated payment failure"));
+
+  document.getElementById("mockRzpPayBtn").addEventListener("click", async () => {
+    const payBtn = document.getElementById("mockRzpPayBtn");
+    const failBtn = document.getElementById("mockRzpFailBtn");
+    if (payBtn) { payBtn.disabled = true; payBtn.textContent = "Verifying Payment..."; }
+    if (failBtn) failBtn.disabled = true;
+
+    const mockResp = await window.agriMandiApi.payments.mockPay(session.razorpayOrderId);
+    if (!mockResp.success || !mockResp.data) {
+      closeModal();
+      const err = mockResp.error || "Mock payment authorization failed";
+      showToast(err, "error");
+      if (typeof onFailure === "function") onFailure(err);
+      return;
+    }
+
+    const verifyResp = await window.agriMandiApi.payments.verify(mockResp.data);
+    closeModal();
+    if (verifyResp.success) {
+      showToast("Payment verified! Order confirmed with farmer.");
+      if (typeof onSuccess === "function") onSuccess(verifyResp.data);
+    } else {
+      const err = verifyResp.error || "Payment verification failed";
+      showToast(err, "error");
+      if (typeof onFailure === "function") onFailure(err);
+    }
+  });
+}
+
 /**
  * Renders rating star badges for cards, product details, and farmer listings
  */
@@ -1887,13 +2089,15 @@ function renderFarmerOrdersTable() {
   }
 
   ordersTableBody.innerHTML = currentFarmerOrders.map(order => {
+    const isUnpaidOnline = (order.paymentMethod === "online" && order.paymentStatus !== "paid");
     let actionsHtml = "";
     if (order.status === "Pending") {
       actionsHtml = `
-        <div style="display: flex; gap: 6px; justify-content: flex-end;">
-          <button class="btn btn-sm btn-primary" data-farmer-action="accept" data-order-id="${escapeHtml(order.orderId)}" data-crop="${escapeHtml(order.produceName)}">
-            ✓ Accept
-          </button>
+        <div style="display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap;">
+          ${isUnpaidOnline
+            ? `<button class="btn btn-sm btn-outline" disabled title="Waiting for buyer to complete online payment">⏳ Awaiting Payment</button>`
+            : `<button class="btn btn-sm btn-primary" data-farmer-action="accept" data-order-id="${escapeHtml(order.orderId)}" data-crop="${escapeHtml(order.produceName)}">✓ Accept</button>`
+          }
           <button class="btn btn-sm btn-danger" data-farmer-action="reject" data-order-id="${escapeHtml(order.orderId)}" data-crop="${escapeHtml(order.produceName)}">
             ✕ Reject
           </button>
@@ -1935,7 +2139,8 @@ function renderFarmerOrdersTable() {
           ${order.quantity} ${escapeHtml(order.unit)}
         </td>
         <td>
-          <strong style="color: var(--primary);">${formatCurrency(order.totalPrice)}</strong>
+          <strong style="color: var(--primary);">${formatCurrency(order.totalPrice)}</strong><br/>
+          <div style="margin-top: 4px;">${getPaymentBadge(order)}</div>
         </td>
         <td>
           <strong>${escapeHtml(order.buyerName)}</strong><br/>
@@ -2809,12 +3014,35 @@ function initPurchaseModal() {
     });
   }
 
+  // Payment method radio styling & submit button text
+  const modalPmGroup = document.getElementById("modalPaymentMethodGroup");
+  const updateModalSubmitLabel = () => {
+    const selected = form.querySelector('input[name="modalPaymentMethod"]:checked');
+    const pm = selected ? selected.value : "online";
+    const submitBtn = document.getElementById("confirmOrderSubmitBtn");
+    if (submitBtn && !submitBtn.disabled) {
+      submitBtn.textContent = pm === "online" ? "💳 Proceed to Pay" : "✓ Place COD Order";
+    }
+    if (modalPmGroup) {
+      modalPmGroup.querySelectorAll(".payment-method-option").forEach(lbl => {
+        const inp = lbl.querySelector("input[type='radio']");
+        lbl.classList.toggle("active", Boolean(inp && inp.checked));
+      });
+    }
+  };
+  if (modalPmGroup) {
+    modalPmGroup.addEventListener("change", updateModalSubmitLabel);
+    updateModalSubmitLabel();
+  }
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!activePurchaseProduce) return;
 
     const qty = parseFloat(document.getElementById("orderQuantity").value);
     const address = document.getElementById("orderDeliveryAddress").value.trim();
+    const selectedPmEl = form.querySelector('input[name="modalPaymentMethod"]:checked');
+    const paymentMethod = selectedPmEl ? selectedPmEl.value : "online";
     const submitBtn = document.getElementById("confirmOrderSubmitBtn");
     const qtyErr = document.getElementById("quantityError");
     const addrErr = document.getElementById("addressError");
@@ -2851,29 +3079,43 @@ function initPurchaseModal() {
 
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = "Placing Order with Server...";
+      submitBtn.textContent = "Creating Order...";
     }
 
     const payload = {
       produceId: activePurchaseProduce.id,
       quantity: qty,
-      deliveryAddress: address
+      deliveryAddress: address,
+      paymentMethod
     };
 
     const resp = await window.agriMandiApi.orders.create(payload);
 
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.textContent = "✓ Confirm Purchase";
+      updateModalSubmitLabel();
     }
 
     if (resp.success && resp.data) {
       closeModal();
-      showToast("Order placed successfully! Redirecting...");
       const orderId = resp.data.orderId || resp.data.id;
-      setTimeout(() => {
-        window.location.href = `order-success.html?orderId=${encodeURIComponent(orderId)}`;
-      }, 700);
+      if (paymentMethod === "online") {
+        await initiateRazorpayPaymentFlow([orderId], {
+          onSuccess: () => {
+            window.location.href = `order-success.html?orderId=${encodeURIComponent(orderId)}`;
+          },
+          onFailure: () => {
+            setTimeout(() => {
+              window.location.href = `order-detail.html?orderId=${encodeURIComponent(orderId)}`;
+            }, 900);
+          }
+        });
+      } else {
+        showToast("Order placed successfully! Redirecting...");
+        setTimeout(() => {
+          window.location.href = `order-success.html?orderId=${encodeURIComponent(orderId)}`;
+        }, 700);
+      }
     }
   });
 }
@@ -3001,7 +3243,7 @@ function renderCartPage() {
         </div>
 
         <form id="cartCheckoutForm">
-          <div class="form-group" style="margin-bottom: 20px;">
+          <div class="form-group" style="margin-bottom: 16px;">
             <label for="cartDeliveryAddress" class="form-label">Delivery Street Address & City *</label>
             <textarea 
               id="cartDeliveryAddress" 
@@ -3013,8 +3255,28 @@ function renderCartPage() {
             <div id="cartAddressError" class="error-message" style="display: none;">Please provide your delivery address (at least 5 characters).</div>
           </div>
 
+          <div class="form-group" style="margin-bottom: 20px;">
+            <label class="form-label">Payment Method *</label>
+            <div class="payment-method-group" id="cartPaymentMethodGroup">
+              <label class="payment-method-option active">
+                <input type="radio" name="cartPaymentMethod" value="online" checked />
+                <div class="payment-method-info">
+                  <strong>💳 Online Payment (Razorpay)</strong>
+                  <small>UPI, Debit/Credit Cards, Netbanking</small>
+                </div>
+              </label>
+              <label class="payment-method-option">
+                <input type="radio" name="cartPaymentMethod" value="cod" />
+                <div class="payment-method-info">
+                  <strong>💵 Cash on Delivery (COD)</strong>
+                  <small>Pay when fresh harvest is delivered</small>
+                </div>
+              </label>
+            </div>
+          </div>
+
           <button type="submit" class="btn btn-primary btn-block" id="placeCartOrderBtn" style="padding: 14px; font-size: 1.05rem;">
-            🛒 Place Order (${formatCurrency(grandTotal)})
+            💳 Proceed to Pay (${formatCurrency(grandTotal)})
           </button>
         </form>
 
@@ -3074,6 +3336,27 @@ function initCartPage() {
     }
   });
 
+  // Handle Payment Method radio toggle on Cart page
+  container.addEventListener("change", (e) => {
+    if (e.target && e.target.name === "cartPaymentMethod") {
+      const group = document.getElementById("cartPaymentMethodGroup");
+      if (group) {
+        group.querySelectorAll(".payment-method-option").forEach(lbl => {
+          const inp = lbl.querySelector("input[type='radio']");
+          lbl.classList.toggle("active", Boolean(inp && inp.checked));
+        });
+      }
+      const btn = document.getElementById("placeCartOrderBtn");
+      const cart = getCart();
+      const total = cart.reduce((s, i) => s + (i.price * i.quantity), 0);
+      if (btn && !btn.disabled) {
+        btn.textContent = e.target.value === "online"
+          ? `💳 Proceed to Pay (${formatCurrency(total)})`
+          : `🛒 Place COD Order (${formatCurrency(total)})`;
+      }
+    }
+  });
+
   // Handle Cart Checkout Form submission
   container.addEventListener("submit", async (e) => {
     if (e.target && e.target.id === "cartCheckoutForm") {
@@ -3099,6 +3382,10 @@ function initCartPage() {
       if (addressError) addressError.style.display = "none";
       if (addressInput) addressInput.classList.remove("is-invalid");
 
+      const selectedPm = e.target.querySelector('input[name="cartPaymentMethod"]:checked');
+      const paymentMethod = selectedPm ? selectedPm.value : "online";
+      const totalAmount = cart.reduce((s, i) => s + (i.price * i.quantity), 0);
+
       const submitBtn = document.getElementById("placeCartOrderBtn");
       if (submitBtn) {
         submitBtn.disabled = true;
@@ -3107,6 +3394,7 @@ function initCartPage() {
 
       const payload = {
         deliveryAddress: address,
+        paymentMethod,
         items: cart.map(i => ({
           produceId: i.id,
           quantity: i.quantity
@@ -3117,17 +3405,40 @@ function initCartPage() {
 
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = `🛒 Place Order (${formatCurrency(cart.reduce((s, i) => s + (i.price * i.quantity), 0))})`;
+        submitBtn.textContent = paymentMethod === "online"
+          ? `💳 Proceed to Pay (${formatCurrency(totalAmount)})`
+          : `🛒 Place COD Order (${formatCurrency(totalAmount)})`;
       }
 
       if (resp.success && resp.data) {
+        const createdOrders = Array.isArray(resp.data)
+          ? resp.data
+          : (resp.data.orders || [resp.data]);
+        const orderIds = resp.orderIds || createdOrders.map(o => o.orderId || o.id).filter(Boolean);
+        const firstOrderId = orderIds[0] || "";
         clearCart();
-        showToast("Order placed successfully! Redirecting...");
-        const firstOrder = resp.data.orders && resp.data.orders[0];
-        const targetId = firstOrder ? (firstOrder.orderId || firstOrder.id) : "";
-        setTimeout(() => {
-          window.location.href = `order-success.html?orderId=${encodeURIComponent(targetId)}`;
-        }, 600);
+
+        if (paymentMethod === "online" && orderIds.length > 0) {
+          await initiateRazorpayPaymentFlow(orderIds, {
+            onSuccess: () => {
+              const qs = `orderId=${encodeURIComponent(firstOrderId)}&orderIds=${encodeURIComponent(orderIds.join(","))}`;
+              window.location.href = `order-success.html?${qs}`;
+            },
+            onFailure: () => {
+              setTimeout(() => {
+                window.location.href = firstOrderId
+                  ? `order-detail.html?orderId=${encodeURIComponent(firstOrderId)}`
+                  : "orders.html";
+              }, 900);
+            }
+          });
+        } else {
+          showToast("Order placed successfully! Redirecting...");
+          const qs = `orderId=${encodeURIComponent(firstOrderId)}&orderIds=${encodeURIComponent(orderIds.join(","))}`;
+          setTimeout(() => {
+            window.location.href = `order-success.html?${qs}`;
+          }, 600);
+        }
       } else {
         showToast(resp.error || "Failed to place orders. Please try again.", "error");
       }
@@ -3157,8 +3468,25 @@ async function initOrdersPage() {
     });
   });
 
-  // Card click delegation
-  container.addEventListener("click", (e) => {
+  // Card click & Pay Now button delegation
+  container.addEventListener("click", async (e) => {
+    const payBtn = e.target.closest("[data-retry-pay-id]");
+    if (payBtn) {
+      e.stopPropagation();
+      const oid = payBtn.getAttribute("data-retry-pay-id");
+      if (!oid) return;
+      payBtn.disabled = true;
+      await initiateRazorpayPaymentFlow([oid], {
+        onSuccess: async () => {
+          await loadBuyerOrders();
+        },
+        onFailure: async () => {
+          await loadBuyerOrders();
+        }
+      });
+      return;
+    }
+
     const card = e.target.closest("[data-order-card-id]");
     if (card && !e.target.closest("a, button")) {
       const orderId = card.getAttribute("data-order-card-id");
@@ -3259,11 +3587,12 @@ function renderBuyerOrdersList() {
   container.innerHTML = filtered.map(order => `
     <div class="cart-items-card" data-order-card-id="${escapeHtml(order.orderId)}" style="margin-bottom: 20px; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease;">
       <div class="cart-header-row" style="flex-wrap: wrap; gap: 10px;">
-        <div style="display: flex; align-items: center; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
           <strong style="color: var(--text-main); font-size: 1.05rem;">
             Order #${escapeHtml(order.orderCode || (order.orderId ? order.orderId.substring(0, 8).toUpperCase() : 'AGRI'))}
           </strong>
           ${getStatusBadge(order.status)}
+          ${getPaymentBadge(order)}
         </div>
         <div style="color: var(--text-muted); font-size: 0.85rem;">
           📅 Ordered: <strong>${formatDateTime(order.orderDate || order.createdAt)}</strong>
@@ -3296,9 +3625,16 @@ function renderBuyerOrdersList() {
           <div style="font-size: 1.3rem; font-weight: 800; color: var(--primary); margin-bottom: 12px;">
             ${formatCurrency(order.totalPrice)}
           </div>
-          <a href="order-detail.html?orderId=${encodeURIComponent(order.orderId)}" class="btn btn-outline btn-sm">
-            Track Order & Details →
-          </a>
+          <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end;">
+            ${(order.status === "Pending" && order.paymentMethod === "online" && order.paymentStatus !== "paid") ? `
+              <button type="button" class="btn btn-primary btn-sm" data-retry-pay-id="${escapeHtml(order.orderId)}">
+                💳 Pay Now
+              </button>
+            ` : ''}
+            <a href="order-detail.html?orderId=${encodeURIComponent(order.orderId)}" class="btn btn-outline btn-sm">
+              Track Order & Details →
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -3412,8 +3748,9 @@ async function loadOrderDetail(orderId) {
           </div>
           <small style="color: var(--text-muted);">Placed on: ${timePlaced}</small>
         </div>
-        <div style="display: flex; align-items: center; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
           ${getStatusBadge(status)}
+          ${getPaymentBadge(order)}
         </div>
       </div>
     </div>
@@ -3469,10 +3806,19 @@ async function loadOrderDetail(orderId) {
         </div>
       </div>
 
-      <!-- Buyer Interactive Actions (Cancel while Pending / Mark Delivered once Dispatched) -->
+      <!-- Buyer Interactive Actions (Complete Payment / Cancel while Pending / Mark Delivered once Dispatched) -->
       ${status === "Pending" ? `
-        <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; align-items: center; gap: 14px;">
-          <span style="font-size: 0.85rem; color: var(--text-muted);">Changed your mind? You can cancel before farmer confirms.</span>
+        <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap;">
+          ${(order.paymentMethod === "online" && order.paymentStatus !== "paid") ? `
+            <span style="font-size: 0.85rem; color: var(--text-muted); margin-right: auto;">
+              ⚠️ Payment is ${order.paymentStatus === 'failed' ? 'incomplete/failed' : 'pending'}. Complete payment so the farmer can accept your order.
+            </span>
+            <button type="button" class="btn btn-primary btn-sm" id="btnRetryOrderPayment">
+              💳 Complete Payment (${formatCurrency(order.totalPrice)})
+            </button>
+          ` : `
+            <span style="font-size: 0.85rem; color: var(--text-muted);">Changed your mind? You can cancel before farmer confirms.</span>
+          `}
           <button type="button" class="btn btn-danger btn-sm" id="btnCancelPendingOrder">
             ✕ Cancel Order
           </button>
@@ -3527,10 +3873,15 @@ async function loadOrderDetail(orderId) {
           </div>
 
           <div style="padding: 14px; background: var(--surface-alt); border-radius: var(--radius-sm); border: 1px solid var(--border-light);">
-            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 700; text-transform: uppercase;">Payment & Payout</div>
-            <div style="color: var(--text-main); font-size: 0.95rem; font-weight: 600;">
-              💳 Direct Settlement (${formatCurrency(order.totalPrice)})
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 6px; font-weight: 700; text-transform: uppercase;">Payment & Payout</div>
+            <div style="color: var(--text-main); font-size: 0.95rem; font-weight: 600; margin-bottom: 6px;">
+              💳 ${escapeHtml(getPaymentMethodLabel(order))} (${formatCurrency(order.totalPrice)})
             </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              ${getPaymentBadge(order)}
+              ${order.razorpayPaymentId ? `<small style="color: var(--text-muted);">Txn: <code>${escapeHtml(order.razorpayPaymentId)}</code></small>` : ''}
+            </div>
+            ${order.paidAt ? `<div style="margin-top: 4px; font-size: 0.78rem; color: var(--text-muted);">Paid on ${formatDateTime(order.paidAt)}</div>` : ''}
           </div>
         </div>
       </div>
@@ -3593,6 +3944,21 @@ async function loadOrderDetail(orderId) {
   }
 
   // Attach button listeners
+  const retryPayBtn = document.getElementById("btnRetryOrderPayment");
+  if (retryPayBtn) {
+    retryPayBtn.onclick = async () => {
+      retryPayBtn.disabled = true;
+      await initiateRazorpayPaymentFlow([order.orderId], {
+        onSuccess: async () => {
+          await loadOrderDetail(orderId);
+        },
+        onFailure: async () => {
+          await loadOrderDetail(orderId);
+        }
+      });
+    };
+  }
+
   const cancelBtn = document.getElementById("btnCancelPendingOrder");
   if (cancelBtn) {
     cancelBtn.onclick = () => {
@@ -3917,6 +4283,8 @@ async function initOrderSuccess() {
 
   const urlParams = new URLSearchParams(window.location.search);
   const orderId = urlParams.get("orderId");
+  const rawOrderIds = urlParams.get("orderIds");
+  const allOrderIds = rawOrderIds ? rawOrderIds.split(",").map(s => s.trim()).filter(Boolean) : [];
 
   if (!orderId) {
     orderBox.innerHTML = `
@@ -3948,11 +4316,13 @@ async function initOrderSuccess() {
   }
 
   const order = resp.data;
+  const extraCount = allOrderIds.length > 1 ? allOrderIds.length - 1 : 0;
 
   // Prominent Order Code Display & Track Order Button
   const codeBadge = document.getElementById("successOrderCodeBadge");
   if (codeBadge) {
-    codeBadge.textContent = `Order #${escapeHtml(order.orderCode || order.orderId.substring(0, 8).toUpperCase())}`;
+    const primaryLabel = `Order #${escapeHtml(order.orderCode || order.orderId.substring(0, 8).toUpperCase())}`;
+    codeBadge.textContent = extraCount > 0 ? `${primaryLabel} (+${extraCount} more)` : primaryLabel;
   }
   const trackBtn = document.getElementById("trackOrderActionBtn");
   if (trackBtn) {
@@ -3965,8 +4335,18 @@ async function initOrderSuccess() {
         <div class="order-id">Order ID: #${escapeHtml(order.orderCode || order.orderId.substring(0, 8).toUpperCase())}</div>
         <small style="color: var(--text-muted);">Date: ${formatDateTime(order.orderDate || order.createdAt)}</small>
       </div>
-      ${getStatusBadge(order.status || 'Pending')}
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+        ${getStatusBadge(order.status || 'Pending')}
+        ${getPaymentBadge(order)}
+      </div>
     </div>
+
+    ${allOrderIds.length > 1 ? `
+      <div class="summary-row">
+        <span>All Cart Orders:</span>
+        <span><strong>${allOrderIds.map(id => `#${escapeHtml(id)}`).join(", ")}</strong></span>
+      </div>
+    ` : ''}
 
     <div class="summary-row">
       <span>Item:</span>
@@ -3994,12 +4374,24 @@ async function initOrderSuccess() {
     </div>
 
     <div class="summary-row">
+      <span>Payment Method:</span>
+      <span>${escapeHtml(getPaymentMethodLabel(order))}</span>
+    </div>
+
+    ${order.razorpayPaymentId ? `
+      <div class="summary-row">
+        <span>Transaction ID:</span>
+        <code>${escapeHtml(order.razorpayPaymentId)}</code>
+      </div>
+    ` : ''}
+
+    <div class="summary-row">
       <span>Est. Delivery:</span>
       <span>${escapeHtml(order.estimatedDelivery || '3-5 Business Days')}</span>
     </div>
 
     <div class="summary-row total-row">
-      <span>Total Paid:</span>
+      <span>${order.paymentStatus === 'paid' ? 'Total Paid:' : 'Total Payable:'}</span>
       <span>${formatCurrency(order.totalPrice)}</span>
     </div>
   `;

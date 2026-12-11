@@ -721,3 +721,306 @@ def test_search_suggestions_endpoint(client):
     assert len(broad_items) <= 6
 
 
+# ==============================================================================
+# 8. PAYMENT GATEWAY TESTS (RAZORPAY + COD)
+# ==============================================================================
+
+def test_payment_config_endpoint(client):
+    """GET /api/payments/config returns public gateway info in mock mode without secrets."""
+    res = client.get("/api/payments/config")
+    assert res.status_code == 200
+    data = res.get_json()["data"]
+    assert data["gateway"] == "razorpay"
+    assert data["mode"] == "mock"
+    assert data["currency"] == "INR"
+    assert "online" in data["enabledMethods"]
+    assert "cod" in data["enabledMethods"]
+
+
+def test_online_payment_full_checkout_and_verification(client, buyer_auth_headers, farmer_auth_headers):
+    """Tests cart checkout with online payment, signature verification, and farmer confirmation lock."""
+    # 1. Cart checkout with paymentMethod='online' across 2 produce items
+    checkout_res = client.post("/api/orders/checkout", json={
+        "deliveryAddress": "42 Harvest Lane, Pune, MH",
+        "paymentMethod": "online",
+        "items": [
+            {"produceId": "prod-1", "quantity": 2},   # 2 * 3200 = 6400
+            {"produceId": "prod-2", "quantity": 5}    # 5 * 28 = 140
+        ]
+    }, headers=buyer_auth_headers)
+    assert checkout_res.status_code == 201
+    checkout_json = checkout_res.get_json()
+    assert checkout_json["paymentMethod"] == "online"
+    order_ids = checkout_json["orderIds"]
+    assert len(order_ids) == 2
+    assert all(o["paymentMethod"] == "online" for o in checkout_json["data"])
+    assert all(o["paymentStatus"] == "pending" for o in checkout_json["data"])
+
+    # 2. Farmer cannot confirm unpaid online order
+    unpaid_confirm = client.patch(
+        f"/api/orders/{order_ids[0]}/status",
+        json={"status": "Confirmed"},
+        headers=farmer_auth_headers
+    )
+    assert unpaid_confirm.status_code == 400
+    assert "until payment is completed" in unpaid_confirm.get_json()["error"].lower()
+
+    # 3. Create Razorpay payment session (server computes total = 6540 INR = 654000 paise)
+    pay_create = client.post("/api/payments/create-order", json={
+        "orderIds": order_ids
+    }, headers=buyer_auth_headers)
+    assert pay_create.status_code == 201
+    session = pay_create.get_json()["data"]
+    assert session["amount"] == 654000
+    assert session["amountInr"] == 6540.0
+    assert session["currency"] == "INR"
+    assert session["mode"] == "mock"
+    rzp_order_id = session["razorpayOrderId"]
+
+    # 4. Tampered signature must be rejected
+    bad_verify = client.post("/api/payments/verify", json={
+        "razorpayOrderId": rzp_order_id,
+        "razorpayPaymentId": "pay_mock_tampered",
+        "razorpaySignature": "deadbeef1234"
+    }, headers=buyer_auth_headers)
+    assert bad_verify.status_code == 400
+    assert "signature verification failed" in bad_verify.get_json()["error"].lower()
+
+    # Order payment status should now reflect 'failed' and allow retry
+    ord_after_fail = client.get(f"/api/orders/{order_ids[0]}", headers=buyer_auth_headers).get_json()["data"]
+    assert ord_after_fail["paymentStatus"] == "failed"
+
+    # 5. Complete mock payment & verify genuine HMAC-SHA256 signature
+    mock_res = client.post("/api/payments/mock-pay", json={
+        "razorpayOrderId": rzp_order_id
+    }, headers=buyer_auth_headers)
+    assert mock_res.status_code == 200
+    signed_payload = mock_res.get_json()["data"]
+
+    verify_res = client.post("/api/payments/verify", json=signed_payload, headers=buyer_auth_headers)
+    assert verify_res.status_code == 200
+    verified_data = verify_res.get_json()["data"]
+    assert verified_data["payment"]["status"] == "paid"
+    assert len(verified_data["orders"]) == 2
+    assert all(o["paymentStatus"] == "paid" for o in verified_data["orders"])
+    assert all(o["razorpayPaymentId"] == signed_payload["razorpayPaymentId"] for o in verified_data["orders"])
+
+    # 6. Now farmer CAN accept/confirm the paid order
+    paid_confirm = client.patch(
+        f"/api/orders/{order_ids[0]}/status",
+        json={"status": "Confirmed"},
+        headers=farmer_auth_headers
+    )
+    assert paid_confirm.status_code == 200
+    assert paid_confirm.get_json()["data"]["status"] == "Confirmed"
+
+
+def test_payment_ownership_and_cod_rejection(client, buyer_auth_headers, farmer_auth_headers):
+    """Tests COD rejection on /create-order, buyer ownership checks, and COD delivery marks paid."""
+    # 1. Create a COD order
+    cod_res = client.post("/api/orders", json={
+        "produceId": "prod-2",
+        "quantity": 3,
+        "deliveryAddress": "101 Green Avenue, Nashik",
+        "paymentMethod": "cod"
+    }, headers=buyer_auth_headers)
+    assert cod_res.status_code == 201
+    cod_order = cod_res.get_json()["data"]
+    assert cod_order["paymentMethod"] == "cod"
+    assert cod_order["paymentStatus"] == "cod_pending"
+
+    # 2. Cannot create Razorpay session for COD order
+    pay_cod = client.post("/api/payments/create-order", json={
+        "orderIds": [cod_order["orderId"]]
+    }, headers=buyer_auth_headers)
+    assert pay_cod.status_code == 400
+    assert "cash on delivery" in pay_cod.get_json()["error"].lower()
+
+    # 3. COD order can be confirmed, dispatched, and delivered -> paymentStatus becomes 'paid'
+    assert client.patch(f"/api/orders/{cod_order['orderId']}/status", json={"status": "Confirmed"}, headers=farmer_auth_headers).status_code == 200
+    assert client.patch(f"/api/orders/{cod_order['orderId']}/status", json={"status": "Dispatched"}, headers=farmer_auth_headers).status_code == 200
+    deliv_res = client.patch(f"/api/orders/{cod_order['orderId']}/status", json={"status": "Delivered"}, headers=buyer_auth_headers)
+    assert deliv_res.status_code == 200
+    assert deliv_res.get_json()["data"]["paymentStatus"] == "paid"
+
+    # 4. Another buyer cannot create/verify payment for someone else's online order
+    online_res = client.post("/api/orders", json={
+        "produceId": "prod-2",
+        "quantity": 2,
+        "deliveryAddress": "202 Farm Lane, Nashik",
+        "paymentMethod": "online"
+    }, headers=buyer_auth_headers)
+    online_oid = online_res.get_json()["data"]["orderId"]
+
+    db._profiles_store["buyer-other-99"] = {
+        "id": "buyer-other-99",
+        "email": "otherbuyer@example.com",
+        "full_name": "Other Buyer",
+        "role": "buyer"
+    }
+    other_buyer_headers = {"Authorization": "Bearer test-buyer-other-99"}
+    unauth_create = client.post("/api/payments/create-order", json={
+        "orderIds": [online_oid]
+    }, headers=other_buyer_headers)
+    assert unauth_create.status_code == 404
+
+
+def test_paid_order_cancellation_sets_refunded_and_restores_stock(client, buyer_auth_headers):
+    """Cancelling a paid Pending online order restores inventory and marks paymentStatus='refunded'."""
+    initial_stock = next(p["quantity"] for p in db._produce_store if p["id"] == "prod-2")
+
+    order_res = client.post("/api/orders", json={
+        "produceId": "prod-2",
+        "quantity": 4,
+        "deliveryAddress": "55 Orchard Road, Pune",
+        "paymentMethod": "online"
+    }, headers=buyer_auth_headers)
+    oid = order_res.get_json()["data"]["orderId"]
+
+    sess = client.post("/api/payments/create-order", json={"orderIds": [oid]}, headers=buyer_auth_headers).get_json()["data"]
+    signed = client.post("/api/payments/mock-pay", json={"razorpayOrderId": sess["razorpayOrderId"]}, headers=buyer_auth_headers).get_json()["data"]
+    verify = client.post("/api/payments/verify", json=signed, headers=buyer_auth_headers)
+    assert verify.status_code == 200
+
+    cancel_res = client.patch(f"/api/orders/{oid}/status", json={"status": "Cancelled"}, headers=buyer_auth_headers)
+    assert cancel_res.status_code == 200
+    cancelled_order = cancel_res.get_json()["data"]
+    assert cancelled_order["status"] == "Cancelled"
+    assert cancelled_order["paymentStatus"] == "refunded"
+
+    restored_stock = next(p["quantity"] for p in db._produce_store if p["id"] == "prod-2")
+    assert restored_stock == initial_stock
+
+
+def test_razorpay_webhook_signature_and_capture(client, buyer_auth_headers, monkeypatch):
+    """Tests /api/payments/webhook HMAC-SHA256 verification and payment.captured handling."""
+    import hashlib
+    import hmac
+    import json
+    from config import Config
+
+    monkeypatch.setattr(Config, "RAZORPAY_WEBHOOK_SECRET", "whsec_test_secret_123")
+
+    order_res = client.post("/api/orders", json={
+        "produceId": "prod-2",
+        "quantity": 2,
+        "deliveryAddress": "99 Mandi Road, Nagpur",
+        "paymentMethod": "online"
+    }, headers=buyer_auth_headers)
+    oid = order_res.get_json()["data"]["orderId"]
+    sess = client.post("/api/payments/create-order", json={"orderIds": [oid]}, headers=buyer_auth_headers).get_json()["data"]
+    rzp_oid = sess["razorpayOrderId"]
+
+    webhook_payload = json.dumps({
+        "event": "payment.captured",
+        "payload": {
+            "payment": {
+                "entity": {
+                    "id": "pay_wh_123456",
+                    "order_id": rzp_oid
+                }
+            }
+        }
+    }).encode("utf-8")
+
+    # Invalid webhook signature rejected
+    bad_wh = client.post(
+        "/api/payments/webhook",
+        data=webhook_payload,
+        content_type="application/json",
+        headers={"X-Razorpay-Signature": "bad_sig"}
+    )
+    assert bad_wh.status_code == 400
+
+    # Valid webhook signature marks order paid
+    valid_sig = hmac.new(b"whsec_test_secret_123", webhook_payload, hashlib.sha256).hexdigest()
+    good_wh = client.post(
+        "/api/payments/webhook",
+        data=webhook_payload,
+        content_type="application/json",
+        headers={"X-Razorpay-Signature": valid_sig}
+    )
+    assert good_wh.status_code == 200
+
+    updated_order = client.get(f"/api/orders/{oid}", headers=buyer_auth_headers).get_json()["data"]
+    assert updated_order["paymentStatus"] == "paid"
+    assert updated_order["razorpayPaymentId"] == "pay_wh_123456"
+
+
+def test_get_produce_in_supabase_mode_attaches_ratings(client, monkeypatch):
+    """Regression test: GET /api/produce?page=1&limit=12 must not raise NameError in Supabase mode."""
+    from config import Config
+
+    class _FakeResp:
+        def __init__(self, data, count=None):
+            self.data = data
+            self.count = count
+
+    class _FakeQuery:
+        def __init__(self, table_name):
+            self.table_name = table_name
+
+        def select(self, *args, **kwargs):
+            return self
+
+        def eq(self, *args, **kwargs):
+            return self
+
+        def ilike(self, *args, **kwargs):
+            return self
+
+        def gte(self, *args, **kwargs):
+            return self
+
+        def lte(self, *args, **kwargs):
+            return self
+
+        def or_(self, *args, **kwargs):
+            return self
+
+        def in_(self, *args, **kwargs):
+            return self
+
+        def order(self, *args, **kwargs):
+            return self
+
+        def range(self, *args, **kwargs):
+            return self
+
+        def execute(self):
+            if self.table_name == "produce":
+                return _FakeResp([
+                    {
+                        "id": "prod-live-1",
+                        "name": "Nashik Red Onions",
+                        "category": "Vegetables",
+                        "quantity": 100,
+                        "unit": "Kg",
+                        "price": 30,
+                        "location": "Nashik, Maharashtra",
+                        "farmer_name": "Ramesh Patil",
+                        "farmer_id": "farmer-1"
+                    }
+                ], count=1)
+            if self.table_name == "reviews":
+                return _FakeResp([{"produce_id": "prod-live-1", "rating": 5}])
+            return _FakeResp([])
+
+    class _FakeClient:
+        def table(self, name):
+            return _FakeQuery(name)
+
+    monkeypatch.setattr(Config, "is_supabase_configured", classmethod(lambda cls: True))
+    monkeypatch.setattr(db, "get_client", lambda token=None: _FakeClient())
+
+    res = client.get("/api/produce?page=1&limit=12")
+    assert res.status_code == 200
+    payload = res.get_json()
+    assert payload["success"] is True
+    assert payload["total"] == 1
+    assert payload["data"][0]["rating"] == 5.0
+    assert payload["data"][0]["reviewCount"] == 1
+
+
+
+

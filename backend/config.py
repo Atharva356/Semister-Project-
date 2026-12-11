@@ -34,6 +34,11 @@ class Config:
     SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
     SUPABASE_JWT_SECRET = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
 
+    # Razorpay Payment Gateway settings (optional in dev; mock fallback used if unset)
+    RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "").strip()
+    RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
+    RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
+
     # Explicit in-memory database flag (default False)
     USE_MEMORY_DB = os.environ.get("USE_MEMORY_DB", "False").lower() in ("true", "1", "yes")
 
@@ -49,6 +54,18 @@ class Config:
         r"^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$",
     ]
     CORS_ORIGINS = list(dict.fromkeys(user_origins + AUTO_PATTERNS))
+
+    @classmethod
+    def is_razorpay_configured(cls) -> bool:
+        """Returns True only if real Razorpay API keys are configured and not in memory DB mode."""
+        if cls.USE_MEMORY_DB:
+            return False
+        return bool(
+            cls.RAZORPAY_KEY_ID
+            and cls.RAZORPAY_KEY_SECRET
+            and "your_key" not in cls.RAZORPAY_KEY_ID.lower()
+            and "your_secret" not in cls.RAZORPAY_KEY_SECRET.lower()
+        )
 
     @classmethod
     def is_supabase_configured(cls) -> bool:

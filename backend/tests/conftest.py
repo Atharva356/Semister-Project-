@@ -41,6 +41,8 @@ def reset_db_state():
     db._produce_store = [dict(p) for p in INITIAL_PRODUCE]
     db._profiles_store = {p["id"]: dict(p) for p in INITIAL_PROFILES}
     db._orders_store = []
+    db._payments_store = []
+    db._notifications_store = []
     yield
 
 @pytest.fixture
