@@ -447,3 +447,277 @@ def test_notifications_lifecycle(client, buyer_auth_headers):
     assert all_read_res.get_json()["success"] is True
 
 
+def test_reviews_authorization_and_lifecycle(client, buyer_auth_headers, farmer_auth_headers):
+    """
+    Validates review requirements:
+    1. Only buyers with a Delivered order can review
+    2. Rating must be 1-5, comment max 300 chars
+    3. Exactly one review per order
+    4. Aggregated rating appears on produce and farmer
+    """
+    # Create an order
+    order_res = client.post("/api/orders", json={
+        "produceId": "prod-1",
+        "quantity": 1.0,
+        "deliveryAddress": "Connaught Place, New Delhi"
+    }, headers=buyer_auth_headers)
+    assert order_res.status_code == 201
+    order_id = order_res.get_json()["data"]["orderId"]
+
+    # 1. Farmer cannot review
+    farmer_rev = client.post("/api/reviews", json={
+        "orderId": order_id,
+        "rating": 5,
+        "comment": "Self review"
+    }, headers=farmer_auth_headers)
+    assert farmer_rev.status_code == 403
+
+    # 2. Cannot review while still Pending
+    pending_rev = client.post("/api/reviews", json={
+        "orderId": order_id,
+        "rating": 5,
+        "comment": "Great!"
+    }, headers=buyer_auth_headers)
+    assert pending_rev.status_code == 400
+    assert "Delivered" in pending_rev.get_json()["error"]
+
+    # Advance order to Delivered
+    client.patch(f"/api/orders/{order_id}/status", json={"status": "Confirmed"}, headers=farmer_auth_headers)
+    client.patch(f"/api/orders/{order_id}/status", json={"status": "Dispatched"}, headers=farmer_auth_headers)
+    client.patch(f"/api/orders/{order_id}/status", json={"status": "Delivered"}, headers=buyer_auth_headers)
+
+    # 3. Invalid rating (e.g. 6 stars or 0 stars) rejected
+    invalid_rev = client.post("/api/reviews", json={
+        "orderId": order_id,
+        "rating": 6,
+        "comment": "Too high"
+    }, headers=buyer_auth_headers)
+    assert invalid_rev.status_code == 400
+
+    # 4. Valid review submission succeeds
+    valid_rev = client.post("/api/reviews", json={
+        "orderId": order_id,
+        "rating": 5,
+        "comment": "Fresh and prompt delivery! Will reorder."
+    }, headers=buyer_auth_headers)
+    assert valid_rev.status_code == 201
+    rev_data = valid_rev.get_json()["data"]
+    assert rev_data["rating"] == 5
+    assert rev_data["buyerFirstName"] == "Ananya"
+
+    # 5. Duplicate review for the same order rejected (one review per order)
+    dup_rev = client.post("/api/reviews", json={
+        "orderId": order_id,
+        "rating": 4,
+        "comment": "Second review attempt"
+    }, headers=buyer_auth_headers)
+    assert dup_rev.status_code == 409
+
+    # 6. Check order review status endpoint
+    chk_res = client.get(f"/api/reviews/order/{order_id}")
+    assert chk_res.status_code == 200
+    assert chk_res.get_json()["data"]["rating"] == 5
+
+    # 7. Check produce reviews endpoint
+    prod_revs = client.get("/api/reviews/produce/prod-1")
+    assert prod_revs.status_code == 200
+    pdata = prod_revs.get_json()["data"]
+    assert pdata["count"] >= 1
+    assert pdata["average"] >= 1.0
+    assert len(pdata["reviews"]) >= 1
+
+    # 8. Check produce listing includes rating and reviewCount
+    prod_detail = client.get("/api/produce/prod-1")
+    assert prod_detail.status_code == 200
+    detail_data = prod_detail.get_json()["data"]
+    assert "rating" in detail_data
+    assert "reviewCount" in detail_data
+    assert detail_data["reviewCount"] >= 1
+
+
+def test_market_prices_benchmarks_and_charts(client):
+    """Verifies market prices suggestions, minimum 3 listings rule, and chart history."""
+    # 1. Get all crops list
+    res_all = client.get("/api/market-prices")
+    assert res_all.status_code == 200
+    all_data = res_all.get_json()["data"]
+    assert "crops" in all_data
+    assert len(all_data["crops"]) >= 1
+
+    # 2. Crop with >= 3 listings (Tomato)
+    res_tomato = client.get("/api/market-prices?crop=Tomato&unit=Kg")
+    assert res_tomato.status_code == 200
+    t_data = res_tomato.get_json()["data"]
+    assert t_data["hasEnoughData"] is True
+    assert t_data["count"] >= 3
+    assert t_data["average"] is not None
+    assert t_data["min"] is not None
+    assert t_data["max"] is not None
+    assert t_data["min"] <= t_data["average"] <= t_data["max"]
+    assert "chartData" in t_data
+    assert len(t_data["chartData"]) >= 1
+
+    # 3. Rare crop with < 3 listings ("RareExoticBerry")
+    res_rare = client.get("/api/market-prices?crop=RareExoticBerry&unit=Kg")
+    assert res_rare.status_code == 200
+    r_data = res_rare.get_json()["data"]
+    assert r_data["hasEnoughData"] is False
+    assert r_data["count"] < 3
+    assert r_data["average"] is None
+    assert r_data["min"] is None
+    assert r_data["max"] is None
+    assert "Not enough data yet" in r_data["message"]
+
+    # 4. Period toggle (week vs month)
+    res_week = client.get("/api/market-prices?crop=Tomato&unit=Kg&period=week")
+    assert res_week.status_code == 200
+    w_data = res_week.get_json()["data"]
+    assert w_data["period"] == "week"
+    assert "chartData" in w_data
+
+
+def test_favorites_lifecycle_produce_and_farmer(client, buyer_auth_headers, farmer_auth_headers):
+    """Verifies adding, listing, and removing favorites for produce and farmers."""
+    # 1. Non-buyer forbidden
+    f_res = client.post("/api/favorites", json={"produceId": "prod-1"}, headers=farmer_auth_headers)
+    assert f_res.status_code == 403
+
+    # 2. Buyer adds produce favorite
+    add_prod = client.post("/api/favorites", json={"produceId": "prod-1"}, headers=buyer_auth_headers)
+    assert add_prod.status_code == 201
+
+    # 3. Duplicate produce favorite rejected (409)
+    dup_prod = client.post("/api/favorites", json={"produceId": "prod-1"}, headers=buyer_auth_headers)
+    assert dup_prod.status_code == 409
+
+    # 4. Buyer adds farmer favorite
+    add_farmer = client.post("/api/favorites", json={"farmerId": "00000000-0000-0000-0000-000000000001"}, headers=buyer_auth_headers)
+    assert add_farmer.status_code == 201
+
+    # 5. List favorites
+    list_res = client.get("/api/favorites", headers=buyer_auth_headers)
+    assert list_res.status_code == 200
+    fav_data = list_res.get_json()["data"]
+    assert fav_data["totalCount"] == 2
+    assert "prod-1" in fav_data["produceIds"]
+    assert "00000000-0000-0000-0000-000000000001" in fav_data["farmerIds"]
+    assert len(fav_data["produce"]) == 1
+    assert fav_data["produce"][0]["isAvailable"] is True
+
+    # 6. Remove produce favorite
+    rem_prod = client.delete("/api/favorites?produceId=prod-1", headers=buyer_auth_headers)
+    assert rem_prod.status_code == 200
+    assert rem_prod.get_json()["removed"] is True
+
+    # 7. Check list count decreased
+    list_after = client.get("/api/favorites", headers=buyer_auth_headers)
+    assert list_after.status_code == 200
+    assert list_after.get_json()["data"]["totalCount"] == 1
+
+
+def test_farmer_earnings_endpoint(client, farmer_auth_headers, buyer_auth_headers):
+    """Verifies server-side aggregation for farmer sales earnings."""
+    import datetime
+    # 1. Non-farmer forbidden
+    buyer_res = client.get("/api/farmer/earnings", headers=buyer_auth_headers)
+    assert buyer_res.status_code == 403
+
+    # 2. When no delivered orders, returns 0 earnings and empty state
+    empty_res = client.get("/api/farmer/earnings?period=weekly", headers=farmer_auth_headers)
+    assert empty_res.status_code == 200
+    assert empty_res.get_json()["totalEarnings"] == 0.0
+    assert empty_res.get_json()["totalOrders"] == 0
+    assert empty_res.get_json()["hasDeliveredOrders"] is False
+
+    # 3. Seed a delivered order for this farmer
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    db._orders_store.append({
+        "id": "order-test-earn",
+        "order_id": "ORD-EARN-1",
+        "produce_id": "prod-2",
+        "produce_name": "Fresh Hybrid Tomatoes",
+        "quantity": 100.0,
+        "unit": "Kg",
+        "unit_price": 30.0,
+        "total_price": 3000.0,
+        "farmer_id": "farmer-demo-uuid-1",
+        "buyer_id": "buyer-demo-uuid-1",
+        "status": "Delivered",
+        "created_at": now_iso,
+        "delivered_at": now_iso
+    })
+
+    # 4. Weekly aggregation
+    weekly_res = client.get("/api/farmer/earnings?period=weekly", headers=farmer_auth_headers)
+    assert weekly_res.status_code == 200
+    weekly_json = weekly_res.get_json()
+    assert weekly_json["success"] is True
+    assert len(weekly_json["data"]) == 8
+    assert weekly_json["totalEarnings"] == 3000.0
+    assert weekly_json["totalOrders"] == 1
+    assert weekly_json["bestSellingCrop"] == "Fresh Hybrid Tomatoes"
+    assert weekly_json["hasDeliveredOrders"] is True
+
+    # Check chart bucket structure
+    this_week = weekly_json["data"][-1]
+    assert this_week["label"] == "This Week"
+    assert this_week["amount"] == 3000.0
+    assert this_week["orders"] == 1
+
+    # 5. Daily aggregation
+    daily_res = client.get("/api/farmer/earnings?period=daily", headers=farmer_auth_headers)
+    assert daily_res.status_code == 200
+    daily_json = daily_res.get_json()
+    assert daily_json["success"] is True
+    assert len(daily_json["data"]) == 7
+    assert daily_json["totalEarnings"] == 3000.0
+    today_bucket = daily_json["data"][-1]
+    assert today_bucket["label"] == "Today"
+    assert today_bucket["amount"] == 3000.0
+
+
+def test_search_suggestions_endpoint(client):
+    """Verifies search suggestion auto-complete with aliases, types, and limits."""
+    # 1. Empty query returns empty list
+    res_empty = client.get("/api/search/suggestions?q=")
+    assert res_empty.status_code == 200
+    assert res_empty.get_json()["data"] == []
+
+    # 2. Crop search
+    res_crop = client.get("/api/search/suggestions?q=toma")
+    assert res_crop.status_code == 200
+    crop_items = res_crop.get_json()["data"]
+    assert len(crop_items) > 0
+    assert any("Tomato" in c["value"] for c in crop_items)
+    assert crop_items[0]["type"] == "crop"
+
+    # 3. Regional alias search (kanda -> onion)
+    res_alias = client.get("/api/search/suggestions?q=kanda")
+    assert res_alias.status_code == 200
+    alias_json = res_alias.get_json()
+    assert "matchedTerms" in alias_json
+    assert any("onion" in term.lower() for term in alias_json["matchedTerms"])
+    alias_items = alias_json["data"]
+    assert len(alias_items) > 0
+    assert any("Onion" in c["value"] for c in alias_items)
+
+    # Produce search with alias also finds onion
+    res_prod_alias = client.get("/api/produce?search=kanda")
+    assert res_prod_alias.status_code == 200
+    prod_items = res_prod_alias.get_json()["data"]
+    assert any("Onion" in p["name"] for p in prod_items)
+
+    # 4. Location search
+    res_loc = client.get("/api/search/suggestions?q=nashik")
+    assert res_loc.status_code == 200
+    loc_items = res_loc.get_json()["data"]
+    assert len(loc_items) > 0
+    assert any(c["type"] == "location" or "Nashik" in c["value"] for c in loc_items)
+
+    # 5. Length cap <= 6
+    res_broad = client.get("/api/search/suggestions?q=a")
+    assert res_broad.status_code == 200
+    broad_items = res_broad.get_json()["data"]
+    assert len(broad_items) <= 6
+
+

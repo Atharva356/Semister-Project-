@@ -1,0 +1,95 @@
+{
+  "nav": {
+    "home": "Home",
+    "marketplace": "Marketplace",
+    "orders": "My Orders",
+    "saved": "Saved",
+    "cart": "Cart",
+    "login": "Login",
+    "portal": "Farmer Portal",
+    "signOut": "Sign Out",
+    "shop": "Shop",
+    "alerts": "Alerts",
+    "account": "Account"
+  },
+  "status": {
+    "pending": "Pending",
+    "confirmed": "Confirmed",
+    "dispatched": "Dispatched",
+    "delivered": "Delivered",
+    "cancelled": "Cancelled",
+    "rejected": "Rejected"
+  },
+  "marketplace": {
+    "title": "Direct Farm Marketplace",
+    "subtitle": "Browse fresh harvests directly from verified growers with zero middleman commissions.",
+    "searchLabel": "Search Crops / Region",
+    "searchPlaceholder": "Search crop name, location, or farmer...",
+    "categoryLabel": "Category",
+    "allCategories": "All Categories",
+    "vegetables": "Vegetables",
+    "fruits": "Fruits",
+    "grains": "Grains & Cereals",
+    "pulses": "Pulses & Lentils",
+    "spices": "Spices & Herbs",
+    "resetFilters": "Reset Filters",
+    "available": "Available",
+    "buyNow": "Buy Now",
+    "addToCart": "Add to Cart",
+    "outOfStock": "Out of Stock",
+    "recentSearches": "Recent Searches",
+    "clearAll": "Clear All",
+    "noResults": "No results, try another word"
+  },
+  "cart": {
+    "title": "Your Harvest Basket",
+    "emptyTitle": "Your Cart is Empty",
+    "emptyMessage": "Looks like you haven't added any fresh farm produce to your basket yet.",
+    "startShopping": "Explore Farm Marketplace",
+    "orderSummary": "Order Summary",
+    "total": "Total Amount",
+    "placeOrder": "Place Order"
+  },
+  "orders": {
+    "title": "My Harvest Orders",
+    "tabAll": "All Orders",
+    "tabActive": "Active",
+    "tabDelivered": "Delivered",
+    "tabCancelled": "Cancelled",
+    "emptyOrders": "No orders found in this filter.",
+    "rateOrder": "Rate this order"
+  },
+  "farmer": {
+    "title": "Farmer Portal",
+    "myListings": "My Harvest Listings",
+    "incomingOrders": "Incoming Customer Orders",
+    "marketTrends": "Market Trends & Prices",
+    "addNewProduce": "Add New Produce",
+    "cropName": "Crop / Item Name",
+    "category": "Crop Category",
+    "quantity": "Quantity",
+    "unit": "Unit",
+    "price": "Price per Unit (₹)",
+    "location": "Harvest / Farm Location",
+    "publishListing": "Publish Produce Listing",
+    "thisWeek": "This Week",
+    "thisMonth": "This Month"
+  },
+  "saved": {
+    "title": "Saved Harvests & Farmers",
+    "subtitle": "Your bookmarked fresh produce and preferred local farmers in one place.",
+    "produceTab": "Saved Produce",
+    "farmersTab": "Saved Farmers",
+    "emptyProduce": "No saved produce listings yet. Tap the heart icon on any harvest to save it!",
+    "emptyFarmers": "No saved farmers yet. Tap Save Farmer on any harvest detail to bookmark them!",
+    "unavailable": "Unavailable / Sold Out"
+  },
+  "toasts": {
+    "addedToCart": "Added to harvest basket!",
+    "orderPlaced": "Order placed successfully!",
+    "reviewSubmitted": "Thank you for reviewing!",
+    "signedOut": "Signed out successfully.",
+    "saved": "Saved to your favourites! ❤️",
+    "removedSaved": "Removed from your favourites."
+  }
+}

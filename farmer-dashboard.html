@@ -6,6 +6,19 @@
   <title>Farmer Dashboard — AgriMandi</title>
   <meta name="description" content="List and manage your agricultural produce directly for buyers on AgriMandi." />
   <link rel="stylesheet" href="style.css" />
+  <script>
+    (function() {
+      const savedTheme = localStorage.getItem('agrimandi_theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+      const savedLang = localStorage.getItem('agrimandi_lang') || 'en';
+      document.documentElement.setAttribute('lang', savedLang);
+    })();
+  </script>
 </head>
 <body>
 
@@ -19,13 +32,25 @@
 
       <nav>
         <ul class="nav-menu">
-          <li><a href="index.html" class="nav-link">Home</a></li>
-          <li><a href="farmer-dashboard.html" class="nav-link active">Farmer Dashboard</a></li>
-          <li><a href="buyer-dashboard.html" class="nav-link">View Marketplace</a></li>
+          <li><a href="index.html" class="nav-link" data-i18n="nav.home">Home</a></li>
+          <li><a href="farmer-dashboard.html" class="nav-link active" data-i18n="nav.portal">Farmer Dashboard</a></li>
+          <li><a href="buyer-dashboard.html" class="nav-link" data-i18n="nav.marketplace">View Marketplace</a></li>
         </ul>
       </nav>
 
       <div class="nav-auth-buttons">
+        <!-- Language Selector (Feature 3) -->
+        <select class="form-select lang-select" aria-label="Select Language">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="mr">मराठी</option>
+        </select>
+
+        <!-- Dark Mode Toggle Button (Feature 5) -->
+        <button type="button" class="theme-toggle-btn" aria-label="Toggle Dark Mode" title="Toggle Dark/Light Mode">
+          <span class="theme-icon">🌙</span>
+        </button>
+
         <!-- Notification Bell -->
         <div class="nav-notif-container" id="navNotifContainer">
           <button type="button" class="nav-bell-btn" id="navBellBtn" aria-label="Notifications" title="Notifications">
@@ -46,7 +71,7 @@
         </div>
 
         <span id="navUserBadge" class="badge badge-earth" style="display: none;"></span>
-        <a href="login.html" class="btn btn-outline btn-sm" id="navLoginBtn">Login</a>
+        <a href="login.html" class="btn btn-outline btn-sm" id="navLoginBtn" data-i18n="nav.login">Login</a>
       </div>
     </div>
   </header>
@@ -113,6 +138,12 @@
           <span id="ordersPendingBadge" class="badge badge-pending" style="display: none;">0 waiting</span>
           <span id="ordersCountBadge" class="badge badge-green">0</span>
         </button>
+        <button type="button" class="btn btn-outline btn-sm" id="tabMarketPricesBtn" style="border-radius: var(--radius-sm) var(--radius-sm) 0 0; display: inline-flex; align-items: center; gap: 6px;">
+          📈 Market Trends & Prices
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" id="tabEarningsBtn" style="border-radius: var(--radius-sm) var(--radius-sm) 0 0; display: inline-flex; align-items: center; gap: 6px;">
+          💰 Sales Earnings
+        </button>
       </div>
 
       <!-- Tab View 1: Produce Listings Management -->
@@ -173,6 +204,9 @@
                 </div>
               </div>
 
+              <!-- Market Price Suggestion Box -->
+              <div id="marketPriceSuggestionBox" class="market-price-box" style="display: none; margin-bottom: 14px;"></div>
+
               <div class="form-group">
                 <label for="cropPrice" class="form-label">Price per Unit (₹) *</label>
                 <input 
@@ -184,6 +218,7 @@
                   step="any"
                   required 
                 />
+                <div id="cropPriceFeedbackHint" class="price-hint-text" style="display: none; margin-top: 6px;"></div>
               </div>
 
               <div class="form-group">
@@ -254,6 +289,26 @@
           </div>
 
         </div>
+
+        <!-- Customer Feedback & Ratings Card -->
+        <div class="farmer-feedback-card" id="farmerFeedbackCard" style="margin-top: 24px;">
+          <div class="feedback-overview-header">
+            <div>
+              <h2 style="font-size: 1.2rem; margin-bottom: 4px; display: flex; align-items: center; gap: 8px;">
+                <span>⭐</span> Customer Ratings & Reviews
+              </h2>
+              <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0;">Verified feedback from buyers of your delivered harvests.</p>
+            </div>
+            <div id="farmerOverallRatingBadge">
+              <span class="rating-badge rating-muted" style="font-size: 0.95rem; padding: 4px 12px;">★ No reviews yet</span>
+            </div>
+          </div>
+          <div id="farmerLatestReviewsList">
+            <!-- Rendered dynamically by app.js -->
+            <div class="loading-spinner"></div>
+          </div>
+        </div>
+
       </div>
 
       <!-- Tab View 2: Incoming Orders Management -->
@@ -281,6 +336,100 @@
                 <!-- Rendered dynamically by app.js -->
               </tbody>
             </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab View 3: Market Prices & Mandi Trends -->
+      <div id="viewMarketPricesTab" style="display: none;">
+        <div class="table-card">
+          <div class="table-header-group" style="flex-wrap: wrap; gap: 14px; align-items: center;">
+            <div>
+              <h2 style="margin: 0; font-size: 1.25rem;">Market Prices & Mandi Trends</h2>
+              <p style="color: var(--text-muted); font-size: 0.85rem; margin: 4px 0 0 0;">
+                Calculated dynamically from verified active listings across regional mandis (minimum 3 listings required).
+              </p>
+            </div>
+            <!-- Controls: Pick Crop & Time Window Toggle -->
+            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+              <div>
+                <label for="marketChartCropSelect" class="sr-only">Select Crop</label>
+                <select id="marketChartCropSelect" class="form-select" style="min-width: 170px;">
+                  <option value="">Select Crop...</option>
+                </select>
+              </div>
+              <div class="btn-group" role="group" aria-label="Time period toggle" style="display: flex; gap: 4px;">
+                <button type="button" class="btn btn-outline btn-sm" id="marketPeriodWeekBtn">This Week</button>
+                <button type="button" class="btn btn-primary btn-sm" id="marketPeriodMonthBtn">This Month</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Market Price Summary Stat Widgets -->
+          <div class="market-stats-row" id="marketStatsRow" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 20px 0;">
+            <div class="stat-card" style="padding: 14px;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Average Price</div>
+              <div id="marketStatAvg" style="font-size: 1.4rem; font-weight: 800; color: var(--primary); margin-top: 4px;">--</div>
+            </div>
+            <div class="stat-card" style="padding: 14px;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Min Range</div>
+              <div id="marketStatMin" style="font-size: 1.4rem; font-weight: 800; color: var(--text-main); margin-top: 4px;">--</div>
+            </div>
+            <div class="stat-card" style="padding: 14px;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Max Range</div>
+              <div id="marketStatMax" style="font-size: 1.4rem; font-weight: 800; color: var(--text-main); margin-top: 4px;">--</div>
+            </div>
+            <div class="stat-card" style="padding: 14px;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Active Listings</div>
+              <div id="marketStatCount" style="font-size: 1.4rem; font-weight: 800; color: var(--text-main); margin-top: 4px;">--</div>
+            </div>
+          </div>
+
+          <!-- Interactive Price Chart Visualization Container -->
+          <div id="marketChartContainer" class="market-chart-container" style="background: var(--surface-alt); border-radius: var(--radius-sm); border: 1px solid var(--border-light); padding: 20px; min-height: 280px; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+            <div class="loading-spinner"></div>
+            <p style="margin-top: 10px; color: var(--text-muted); font-size: 0.9rem;">Loading market trend data...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab View 4: Sales Revenue & Delivered Earnings (Feature 6) -->
+      <div id="viewEarningsTab" style="display: none;">
+        <div class="table-card earnings-card">
+          <div class="table-header-group" style="flex-wrap: wrap; gap: 14px; align-items: center;">
+            <div>
+              <h2 style="margin: 0; font-size: 1.25rem;">💰 Sales Revenue & Delivered Earnings</h2>
+              <p style="color: var(--text-muted); font-size: 0.85rem; margin: 4px 0 0 0;">
+                Aggregated revenue from completed customer orders with verified delivery.
+              </p>
+            </div>
+            <!-- Controls: Weekly / Daily Toggle -->
+            <div class="btn-group" role="group" aria-label="Earnings period toggle" style="display: flex; gap: 4px;">
+              <button type="button" class="btn btn-primary btn-sm" id="earningsWeeklyBtn">Weekly (8 Weeks)</button>
+              <button type="button" class="btn btn-outline btn-sm" id="earningsDailyBtn">Daily (7 Days)</button>
+            </div>
+          </div>
+
+          <!-- Earnings Summary Stat Widgets (Total Earnings, Orders, Best-selling Crop) -->
+          <div class="market-stats-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0;">
+            <div class="stat-card" style="padding: 14px;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Total Earnings</div>
+              <div id="earningsPeriodTotal" style="font-size: 1.4rem; font-weight: 800; color: var(--primary); margin-top: 4px;">₹0</div>
+            </div>
+            <div class="stat-card" style="padding: 14px;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Delivered Orders</div>
+              <div id="earningsPeriodOrders" style="font-size: 1.4rem; font-weight: 800; color: var(--text-main); margin-top: 4px;">0</div>
+            </div>
+            <div class="stat-card" style="padding: 14px;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Best-Selling Crop</div>
+              <div id="earningsBestCrop" style="font-size: 1.15rem; font-weight: 800; color: #2563eb; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">--</div>
+            </div>
+          </div>
+
+          <!-- Interactive Bar Chart Visualization Container -->
+          <div id="farmerEarningsChartContainer" class="market-chart-container" style="background: var(--surface-alt); border-radius: var(--radius-sm); border: 1px solid var(--border-light); padding: 20px; min-height: 280px; display: flex; flex-direction: column; justify-content: center; align-items: center; position: relative;">
+            <div class="loading-spinner"></div>
+            <p style="margin-top: 10px; color: var(--text-muted); font-size: 0.9rem;">Loading sales revenue data...</p>
           </div>
         </div>
       </div>

@@ -1,0 +1,96 @@
+{
+  "_comment": "NOTE: These Marathi translations need review by a native speaker.",
+  "nav": {
+    "home": "मुख्यपृष्ठ",
+    "marketplace": "शेतकरी बाजार",
+    "orders": "माझ्या ऑर्डर्स",
+    "saved": "जतन केलेले",
+    "cart": "खरेदी टोपली",
+    "login": "लॉग इन",
+    "portal": "शेतकरी पोर्टल",
+    "signOut": "साइन आउट",
+    "shop": "खरेदी",
+    "alerts": "सूचना",
+    "account": "खाते"
+  },
+  "status": {
+    "pending": "प्रलंबित",
+    "confirmed": "निश्चित झाले",
+    "dispatched": "पाठवले",
+    "delivered": "पोहोचवले",
+    "cancelled": "रद्द झाले",
+    "rejected": "नाकारले"
+  },
+  "marketplace": {
+    "title": "थेट शेतकरी बाजारपेठ",
+    "subtitle": "मध्यस्थांशिवाय थेट शेतकऱ्यांकडून ताजी कृषी उत्पादने खरेदी करा.",
+    "searchLabel": "पीक / परिसर शोधा",
+    "searchPlaceholder": "पिकाचे नाव, ठिकाण किंवा शेतकरी शोधा...",
+    "categoryLabel": "प्रवर्ग",
+    "allCategories": "सर्व प्रवर्ग",
+    "vegetables": "भाजीपाला",
+    "fruits": "फळे",
+    "grains": "धान्य आणि कडधान्ये",
+    "pulses": "डाळी",
+    "spices": "मसाले",
+    "resetFilters": "फिल्टर रीसेट करा",
+    "available": "उपलब्ध",
+    "buyNow": "आत्ताच खरेदी करा",
+    "addToCart": "टोपलीत जोडा",
+    "outOfStock": "साठा संपला",
+    "recentSearches": "अलीकडील शोध",
+    "clearAll": "सर्व साफ करा",
+    "noResults": "कोणतेही निकाल आढळले नाहीत, दुसरा शब्द वापरून पहा"
+  },
+  "cart": {
+    "title": "तुमची खरेदी टोपली",
+    "emptyTitle": "तुमची टोपली रिकामी आहे",
+    "emptyMessage": "तुम्ही अजून टोपलीत कोणतेही ताजे शेतमाल जोडलेले नाही.",
+    "startShopping": "बाजारपेठ पहा",
+    "orderSummary": "ऑर्डर सारांश",
+    "total": "एकूण रक्कम",
+    "placeOrder": "ऑर्डर नोंदवा"
+  },
+  "orders": {
+    "title": "माझ्या शेतमाल ऑर्डर्स",
+    "tabAll": "सर्व ऑर्डर्स",
+    "tabActive": "सक्रिय",
+    "tabDelivered": "पोहोचवले",
+    "tabCancelled": "रद्द",
+    "emptyOrders": "या फिल्टरमध्ये कोणतीही ऑर्डर सापडली नाही.",
+    "rateOrder": "या ऑर्डरला रेटिंग द्या"
+  },
+  "farmer": {
+    "title": "शेतकरी पोर्टल",
+    "myListings": "माझी शेतमाल यादी",
+    "incomingOrders": "ग्राहक ऑर्डर्स",
+    "marketTrends": "बाजार भाव आणि कल",
+    "addNewProduce": "नवीन शेतमाल जोडा",
+    "cropName": "पिकाचे / मालाचे नाव",
+    "category": "माल प्रवर्ग",
+    "quantity": "प्रमाण",
+    "unit": "एकक",
+    "price": "दर प्रति एकक (₹)",
+    "location": "शेत / बाजारपेठ ठिकाण",
+    "publishListing": "शेतमाल यादी प्रसिद्ध करा",
+    "thisWeek": "या आठवड्यात",
+    "thisMonth": "या महिन्यात"
+  },
+  "saved": {
+    "title": "जतन केलेली पिके आणि शेतकरी",
+    "subtitle": "तुमची आवडती ताजी पिके आणि विश्वासू शेतकरी एकाच ठिकाणी.",
+    "produceTab": "जतन केलेली पिके",
+    "farmersTab": "जतन केलेले शेतकरी",
+    "emptyProduce": "अद्याप कोणतीही जतन केलेली पिके नाहीत. पिकाला जतन करण्यासाठी हृदयाच्या चिन्हावर टॅप करा!",
+    "emptyFarmers": "अद्याप कोणतेही जतन केलेले शेतकरी नाहीत. तपशीलांमध्ये 'शेतकरी जतन करा' वर टॅप करा!",
+    "unavailable": "अनुपलब्ध / साठा संपला"
+  },
+  "toasts": {
+    "addedToCart": "टोपलीत जोडले गेले!",
+    "orderPlaced": "ऑर्डर यशस्वीरित्या नोंदवली गेली!",
+    "reviewSubmitted": "अभिप्राय दिल्याबद्दल धन्यवाद!",
+    "signedOut": "यशस्वीरित्या साइन आउट केले.",
+    "saved": "पसंतीमध्ये जतन केले! ❤️",
+    "removedSaved": "पसंतीमधून काढून टाकले."
+  }
+}

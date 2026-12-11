@@ -1,0 +1,96 @@
+{
+  "_comment": "NOTE: These Hindi translations need review by a native speaker.",
+  "nav": {
+    "home": "होम",
+    "marketplace": "मंडी बाज़ार",
+    "orders": "मेरे ऑर्डर",
+    "saved": "सहेजे गए",
+    "cart": "टोकरी",
+    "login": "लॉग इन",
+    "portal": "किसान पोर्टल",
+    "signOut": "साइन आउट",
+    "shop": "खरीदारी",
+    "alerts": "सूचनाएं",
+    "account": "खाता"
+  },
+  "status": {
+    "pending": "लंबित",
+    "confirmed": "पुष्टीकृत",
+    "dispatched": "भेज दिया गया",
+    "delivered": "वितरित",
+    "cancelled": "रद्द किया गया",
+    "rejected": "अस्वीकृत"
+  },
+  "marketplace": {
+    "title": "सीधी किसान मंडी",
+    "subtitle": "सत्यापित किसानों से बिना किसी बिचौलिये के सीधे ताज़ा फसलें खरीदें।",
+    "searchLabel": "फसल / क्षेत्र खोजें",
+    "searchPlaceholder": "फसल का नाम, स्थान या किसान खोजें...",
+    "categoryLabel": "श्रेणी",
+    "allCategories": "सभी श्रेणियां",
+    "vegetables": "सब्जियां",
+    "fruits": "फल",
+    "grains": "अनाज",
+    "pulses": "दालें",
+    "spices": "मसाले",
+    "resetFilters": "फ़िल्टर रीसेट करें",
+    "available": "उपलब्ध",
+    "buyNow": "अभी खरीदें",
+    "addToCart": "टोकरी में जोड़ें",
+    "outOfStock": "स्टॉक समाप्त",
+    "recentSearches": "हाल की खोजें",
+    "clearAll": "सभी साफ़ करें",
+    "noResults": "कोई परिणाम नहीं मिला, दूसरा शब्द आज़माएं"
+  },
+  "cart": {
+    "title": "आपकी फसल टोकरी",
+    "emptyTitle": "आपकी टोकरी खाली है",
+    "emptyMessage": "लगता है आपने अभी तक अपनी टोकरी में कोई ताज़ा उपज नहीं जोड़ी है।",
+    "startShopping": "मंडी बाज़ार देखें",
+    "orderSummary": "ऑर्डर सारांश",
+    "total": "कुल राशि",
+    "placeOrder": "ऑर्डर दें"
+  },
+  "orders": {
+    "title": "मेरे फसल ऑर्डर",
+    "tabAll": "सभी ऑर्डर",
+    "tabActive": "सक्रिय",
+    "tabDelivered": "वितरित",
+    "tabCancelled": "रद्द",
+    "emptyOrders": "इस फ़िल्टर में कोई ऑर्डर नहीं मिला।",
+    "rateOrder": "इस ऑर्डर का मूल्यांकन करें"
+  },
+  "farmer": {
+    "title": "किसान पोर्टल",
+    "myListings": "मेरी फसल लिस्टिंग",
+    "incomingOrders": "आने वाले ग्राहक ऑर्डर",
+    "marketTrends": "मंडी भाव और रुझान",
+    "addNewProduce": "नई फसल जोड़ें",
+    "cropName": "फसल / वस्तु का नाम",
+    "category": "फसल श्रेणी",
+    "quantity": "मात्रा",
+    "unit": "इकाई",
+    "price": "मूल्य प्रति इकाई (₹)",
+    "location": "खेत / मंडी स्थान",
+    "publishListing": "फसल लिस्टिंग प्रकाशित करें",
+    "thisWeek": "इस सप्ताह",
+    "thisMonth": "इस महीने"
+  },
+  "saved": {
+    "title": "सहेजी गई फसलें और किसान",
+    "subtitle": "आपकी पसंदीदा ताज़ा फसलें और स्थानीय किसान एक ही स्थान पर।",
+    "produceTab": "सहेजी गई फसलें",
+    "farmersTab": "सहेजे गए किसान",
+    "emptyProduce": "अभी तक कोई सहेजी गई फसल नहीं है। फसल को सहेजने के लिए दिल के आइकन पर टैप करें!",
+    "emptyFarmers": "अभी तक कोई सहेजे गए किसान नहीं हैं। विवरण में 'किसान सहेजें' पर टैप करें!",
+    "unavailable": "अनुपलब्ध / समाप्त"
+  },
+  "toasts": {
+    "addedToCart": "टोकरी में जोड़ा गया!",
+    "orderPlaced": "ऑर्डर सफलतापूर्वक दिया गया!",
+    "reviewSubmitted": "समीक्षा के लिए धन्यवाद!",
+    "signedOut": "सफलतापूर्वक साइन आउट किया गया।",
+    "saved": "पसंदीदा में सहेजा गया! ❤️",
+    "removedSaved": "पसंदीदा से हटा दिया गया।"
+  }
+}

@@ -231,3 +231,35 @@ def validate_checkout_create(data: Dict[str, Any]) -> Tuple[bool, Optional[str],
         "delivery_address": delivery_address,
         "items": validated_items
     }
+
+
+def validate_review_create(data: Dict[str, Any]) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]]]:
+    """Validates payload for submitting an order review."""
+    if not isinstance(data, dict):
+        return False, "Payload must be a JSON object", None
+
+    order_id = str(data.get("orderId") or data.get("order_id") or "").strip()
+    if not order_id:
+        return False, "Order ID (orderId) is required", None
+
+    raw_rating = data.get("rating")
+    try:
+        rating = int(raw_rating)
+        if rating < 1 or rating > 5:
+            return False, "Rating must be an integer between 1 and 5", None
+    except (ValueError, TypeError):
+        return False, "Rating must be a valid integer between 1 and 5", None
+
+    comment = data.get("comment")
+    if comment is not None:
+        comment = str(comment).strip()
+        if len(comment) > 300:
+            return False, "Comment cannot exceed 300 characters", None
+        if not comment:
+            comment = None
+
+    return True, None, {
+        "order_id": order_id,
+        "rating": rating,
+        "comment": comment
+    }

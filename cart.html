@@ -6,6 +6,19 @@
   <title>Shopping Cart — AgriMandi</title>
   <meta name="description" content="Review your selected farm produce, adjust quantities, and place direct orders." />
   <link rel="stylesheet" href="style.css" />
+  <script>
+    (function() {
+      const savedTheme = localStorage.getItem('agrimandi_theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+      const savedLang = localStorage.getItem('agrimandi_lang') || 'en';
+      document.documentElement.setAttribute('lang', savedLang);
+    })();
+  </script>
 </head>
 <body class="has-mobile-nav">
 
@@ -19,13 +32,26 @@
 
       <nav>
         <ul class="nav-menu">
-          <li><a href="index.html" class="nav-link">Home</a></li>
-          <li><a href="buyer-dashboard.html" class="nav-link">Marketplace</a></li>
-          <li><a href="orders.html" class="nav-link">My Orders</a></li>
+          <li><a href="index.html" class="nav-link" data-i18n="nav.home">Home</a></li>
+          <li><a href="buyer-dashboard.html" class="nav-link" data-i18n="nav.marketplace">Marketplace</a></li>
+          <li><a href="orders.html" class="nav-link" data-i18n="nav.orders">My Orders</a></li>
+          <li><a href="saved.html" class="nav-link" data-i18n="nav.saved">Saved</a></li>
         </ul>
       </nav>
 
       <div class="nav-auth-buttons">
+        <!-- Language Selector (Feature 3) -->
+        <select class="form-select lang-select" aria-label="Select Language">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="mr">मराठी</option>
+        </select>
+
+        <!-- Dark Mode Toggle Button (Feature 5) -->
+        <button type="button" class="theme-toggle-btn" aria-label="Toggle Dark Mode" title="Toggle Dark/Light Mode">
+          <span class="theme-icon">🌙</span>
+        </button>
+
         <!-- Notification Bell -->
         <div class="nav-notif-container" id="navNotifContainer">
           <button type="button" class="nav-bell-btn" id="navBellBtn" aria-label="Notifications" title="Notifications">
@@ -45,14 +71,20 @@
           </div>
         </div>
 
+        <!-- Saved / Favorites Header Button (Feature 4) -->
+        <a href="saved.html" class="nav-fav-btn" id="navFavBtn" title="Saved Favourites">
+          ❤️ <span data-i18n="nav.saved">Saved</span>
+          <span class="fav-badge" id="navFavBadge">0</span>
+        </a>
+
         <!-- Cart Header Button -->
-        <a href="cart.html" class="nav-cart-btn" id="navCartBtn" title="Shopping Cart">
-          🛒 Cart
+        <a href="cart.html" class="nav-cart-btn active" id="navCartBtn" title="Shopping Cart">
+          🛒 <span data-i18n="nav.cart">Cart</span>
           <span class="cart-badge" id="navCartBadge">0</span>
         </a>
 
         <span id="navUserBadge" class="badge badge-green" style="display: none;"></span>
-        <a href="login.html" class="btn btn-outline btn-sm" id="navLoginBtn">Login</a>
+        <a href="login.html" class="btn btn-outline btn-sm" id="navLoginBtn" data-i18n="nav.login">Login</a>
       </div>
     </div>
   </header>

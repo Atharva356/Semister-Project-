@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Saved Harvests & Farmers — AgriMandi</title>
+  <meta name="description" content="Manage your bookmarked farm produce and saved favorite local farmers." />
+  <link rel="stylesheet" href="style.css" />
+  <script>
+    (function() {
+      const savedTheme = localStorage.getItem('agrimandi_theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+      const savedLang = localStorage.getItem('agrimandi_lang') || 'en';
+      document.documentElement.setAttribute('lang', savedLang);
+    })();
+  </script>
+</head>
+<body class="has-mobile-nav">
+
+  <!-- Site Navigation -->
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="index.html" class="logo">
+        <span class="logo-icon">🌾</span>
+        <span>AgriMandi</span>
+      </a>
+
+      <nav>
+        <ul class="nav-menu">
+          <li><a href="index.html" class="nav-link" data-i18n="nav.home">Home</a></li>
+          <li><a href="buyer-dashboard.html" class="nav-link" data-i18n="nav.marketplace">Marketplace</a></li>
+          <li><a href="orders.html" class="nav-link" data-i18n="nav.orders">My Orders</a></li>
+          <li><a href="saved.html" class="nav-link active" data-i18n="nav.saved">Saved</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-auth-buttons">
+        <!-- Language Selector (Feature 3) -->
+        <select class="form-select lang-select" aria-label="Select Language">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="mr">मराठी</option>
+        </select>
+
+        <!-- Dark Mode Toggle Button (Feature 5) -->
+        <button type="button" class="theme-toggle-btn" aria-label="Toggle Dark Mode" title="Toggle Dark/Light Mode">
+          <span class="theme-icon">🌙</span>
+        </button>
+
+        <!-- Notification Bell -->
+        <div class="nav-notif-container" id="navNotifContainer">
+          <button type="button" class="nav-bell-btn" id="navBellBtn" aria-label="Notifications" title="Notifications">
+            🔔
+            <span class="bell-badge" id="navBellBadge" style="display: none;">0</span>
+          </button>
+          <div class="notif-dropdown" id="notifDropdown">
+            <div class="notif-header">
+              <h4>Notifications</h4>
+              <button type="button" class="notif-mark-read-btn" id="notifMarkAllReadBtn">Mark all as read</button>
+            </div>
+            <ul class="notif-list" id="notifList">
+              <li style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
+                No notifications yet.
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Saved / Favorites Header Button (Feature 4) -->
+        <a href="saved.html" class="nav-fav-btn" id="navFavBtn" title="Saved Favourites">
+          ❤️ <span data-i18n="nav.saved">Saved</span>
+          <span class="fav-badge" id="navFavBadge">0</span>
+        </a>
+
+        <!-- Cart Header Button -->
+        <a href="cart.html" class="nav-cart-btn" id="navCartBtn" title="Shopping Cart">
+          🛒 <span data-i18n="nav.cart">Cart</span>
+          <span class="cart-badge" id="navCartBadge">0</span>
+        </a>
+
+        <span id="navUserBadge" class="badge badge-green" style="display: none;"></span>
+        <a href="login.html" class="btn btn-outline btn-sm" id="navLoginBtn" data-i18n="nav.login">Login</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <div class="container">
+      
+      <div class="dashboard-header">
+        <div class="dashboard-title-group">
+          <h1 data-i18n="saved.title">❤️ Saved Harvests & Farmers</h1>
+          <p data-i18n="saved.subtitle">Your bookmarked fresh produce and preferred local farmers in one place.</p>
+        </div>
+        <div>
+          <a href="buyer-dashboard.html" class="btn btn-primary btn-sm">
+            🌾 Explore Marketplace
+          </a>
+        </div>
+      </div>
+
+      <!-- Filter Tabs: Saved Produce, Saved Farmers -->
+      <div class="order-tabs-bar" role="tablist" style="margin-bottom: 24px;">
+        <button type="button" class="order-tab-btn active" data-tab="produce" id="tabSavedProduce">
+          🌾 <span data-i18n="saved.produceTab">Saved Produce</span> (<span id="savedProduceCount">0</span>)
+        </button>
+        <button type="button" class="order-tab-btn" data-tab="farmers" id="tabSavedFarmers">
+          👨‍🌾 <span data-i18n="saved.farmersTab">Saved Farmers</span> (<span id="savedFarmersCount">0</span>)
+        </button>
+      </div>
+
+      <!-- Saved Produce Content Tab -->
+      <div id="savedProduceTabContent">
+        <div id="savedProduceGrid" class="produce-grid">
+          <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--text-muted);">
+            <div class="loading-spinner"></div>
+            <p style="margin-top: 10px;">Loading your saved favourites...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saved Farmers Content Tab -->
+      <div id="savedFarmersTabContent" style="display: none;">
+        <div id="savedFarmersGrid" style="display: flex; flex-direction: column; gap: 16px;">
+          <div style="text-align: center; padding: 40px; color: var(--text-muted);">
+            <div class="loading-spinner"></div>
+            <p style="margin-top: 10px;">Loading your saved farmers...</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav">
+    <div class="mobile-bottom-nav-inner">
+      <a href="buyer-dashboard.html" class="mobile-nav-link">
+        <span class="mobile-nav-icon">🌾</span>
+        <span>Shop</span>
+      </a>
+      <a href="saved.html" class="mobile-nav-link active">
+        <span class="mobile-nav-icon">❤️</span>
+        <span>Saved</span>
+      </a>
+      <a href="cart.html" class="mobile-nav-link">
+        <span class="mobile-nav-icon">🛒</span>
+        <span>Cart</span>
+        <span class="mobile-nav-badge" id="mobileNavCartBadge" style="display: none;">0</span>
+      </a>
+      <a href="orders.html" class="mobile-nav-link">
+        <span class="mobile-nav-icon">📋</span>
+        <span>Orders</span>
+      </a>
+      <a href="buyer-dashboard.html" class="mobile-nav-link" id="mobileNavAccountBtn">
+        <span class="mobile-nav-icon">👤</span>
+        <span>Account</span>
+      </a>
+    </div>
+  </nav>
+
+  <!-- Product Detail Modal (Reused for Saved items) -->
+  <div class="modal" id="productDetailModal" role="dialog" aria-modal="true" aria-labelledby="detailCropTitle">
+    <div class="modal-content modal-lg" style="max-width: 720px;">
+      <div class="modal-header">
+        <h3 id="detailCropTitle" style="margin: 0; font-size: 1.25rem;">Harvest Details</h3>
+        <button type="button" class="modal-close" id="closeProductDetailModal" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body" id="productDetailBody" style="padding: 24px;">
+        <div style="text-align: center; padding: 40px; color: var(--text-muted);">
+          <div class="loading-spinner"></div>
+          <p style="margin-top: 10px;">Loading harvest details and reviews...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Site Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <div class="logo">
+            <span class="logo-icon">🌾</span>
+            <span>AgriMandi</span>
+          </div>
+          <p>Direct Farmer-to-Buyer Produce Marketplace</p>
+        </div>
+        <ul class="footer-links">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="buyer-dashboard.html">Marketplace</a></li>
+          <li><a href="orders.html">My Orders</a></li>
+          <li><a href="farmer-dashboard.html">Farmer Portal</a></li>
+        </ul>
+      </div>
+      <div class="footer-bottom">
+        <p>&copy; 2026 AgriMandi. All rights reserved. Direct Farmer-to-Buyer Marketplace.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabaseClient.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

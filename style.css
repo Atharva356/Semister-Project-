@@ -47,6 +47,72 @@
   --transition: all 0.2s ease-in-out;
 }
 
+/* --- Dark Theme Overrides (Feature 5) --- */
+[data-theme="dark"] {
+  --primary: #52b788;
+  --primary-hover: #74c69d;
+  --primary-light: #1e3a2f;
+  --primary-subtle: #2d4a3e;
+  --secondary: #74c69d;
+  --secondary-hover: #95d5b2;
+  --accent-earth: #b08968;
+  --accent-warm: #ddb892;
+  
+  --bg-main: #0b1120;
+  --surface: #1e293b;
+  --surface-alt: #334155;
+  
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-light: #64748b;
+  --border-color: #334155;
+  --border-light: #1e293b;
+  
+  --danger: #f87171;
+  --danger-light: #450a0a;
+  --danger-hover: #ef4444;
+  --success: #52b788;
+  --warning: #fb923c;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 2px 5px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.7);
+}
+
+/* Header Language Selector & Dark Mode Toggle */
+.lang-select {
+  padding: 4px 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--surface);
+  color: var(--text-main);
+  cursor: pointer;
+  max-width: 105px;
+  height: 36px;
+}
+
+.theme-toggle-btn {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 1.1rem;
+  transition: var(--transition);
+  color: var(--text-main);
+}
+
+.theme-toggle-btn:hover {
+  background: var(--border-color);
+}
+
 /* --- Base & Reset --- */
 * {
   margin: 0;
@@ -1859,3 +1925,550 @@ button, input, select, textarea {
   }
 }
 
+/* ==========================================================================
+   AgriMandi - Feature 1: Ratings and Reviews Styling
+   ========================================================================== */
+
+.rating-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #b45309;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: var(--radius-full);
+  padding: 2px 8px;
+}
+
+.rating-badge.rating-muted {
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  border-color: var(--border-color);
+  font-weight: 600;
+}
+
+.stars-gold {
+  color: #f59e0b;
+  font-size: 0.95rem;
+  letter-spacing: 1px;
+}
+
+/* Interactive Star Rating Selector */
+.star-rating-input {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+
+.star-btn {
+  background: none;
+  border: none;
+  font-size: 2rem;
+  cursor: pointer;
+  color: #d1d5db;
+  transition: transform 0.15s ease, color 0.15s ease;
+  padding: 0;
+  line-height: 1;
+}
+
+.star-btn:hover,
+.star-btn.active {
+  color: #f59e0b;
+  transform: scale(1.15);
+}
+
+.star-rating-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #b45309;
+  min-width: 80px;
+}
+
+/* Reviews List Styles */
+.reviews-section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.reviews-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 400px;
+  overflow-y: auto;
+  margin-bottom: 16px;
+}
+
+.review-item {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+}
+
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.review-author {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-date {
+  font-size: 0.78rem;
+  color: var(--text-light);
+}
+
+.review-comment {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin-top: 4px;
+}
+
+/* Product Detail Modal View */
+.product-detail-grid {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 680px) {
+  .product-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.product-detail-img {
+  width: 100%;
+  height: 240px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+}
+
+/* Farmer Dashboard Feedback Card */
+.farmer-feedback-card {
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: 24px;
+  margin-top: 24px;
+}
+
+.feedback-overview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   FEATURE 2: MARKET PRICE SUGGESTIONS & CHARTS
+   ========================================================================== */
+.market-price-box {
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: 0.86rem;
+  color: var(--text-main);
+  line-height: 1.45;
+  transition: all 0.2s ease;
+}
+
+.market-price-box strong {
+  color: var(--primary);
+}
+
+.price-hint-text {
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: block;
+}
+
+.price-hint-green {
+  color: #15803d;
+}
+
+.price-hint-orange {
+  color: #c2410c;
+}
+
+.price-hint-blue {
+  color: #1d4ed8;
+}
+
+/* SVG Market Price Chart Styles */
+.market-chart-svg {
+  width: 100%;
+  max-width: 100%;
+  height: 240px;
+  overflow: visible;
+}
+
+.chart-bar-rect {
+  fill: var(--primary);
+  rx: 4px;
+  transition: fill 0.2s ease;
+  cursor: pointer;
+}
+
+.chart-bar-rect:hover {
+  fill: var(--accent);
+}
+
+.chart-label-text {
+  font-size: 11px;
+  fill: var(--text-muted);
+  text-anchor: middle;
+}
+
+.chart-value-text {
+  font-size: 11px;
+  fill: var(--text-main);
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.chart-grid-line {
+  stroke: var(--border-light);
+  stroke-dasharray: 3 3;
+}
+
+/* --- Feature 4: Favorites & Bookmarks --- */
+.nav-fav-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transition: var(--transition);
+}
+
+.nav-fav-btn:hover {
+  background: #fef2f2;
+  border-color: #f87171;
+  color: #ef4444;
+}
+
+[data-theme="dark"] .nav-fav-btn:hover {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.fav-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  min-width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border: 2px solid var(--surface);
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.fav-badge.bounce {
+  transform: scale(1.35);
+}
+
+.card-fav-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease;
+  z-index: 5;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  line-height: 1;
+  padding: 0;
+}
+
+[data-theme="dark"] .card-fav-btn {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.card-fav-btn:hover {
+  transform: scale(1.15);
+}
+
+.card-fav-btn.active {
+  color: #ef4444;
+}
+
+.detail-fav-btn, .btn-farmer-fav-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  font-size: 0.88rem;
+  font-weight: 600;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.detail-fav-btn:hover, .btn-farmer-fav-toggle:hover {
+  border-color: #f87171;
+  color: #ef4444;
+}
+
+.detail-fav-btn.active, .btn-farmer-fav-toggle.active {
+  background: #fef2f2;
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+[data-theme="dark"] .detail-fav-btn.active, 
+[data-theme="dark"] .btn-farmer-fav-toggle.active {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: #ef4444;
+}
+
+.produce-card.unavailable {
+  opacity: 0.72;
+  filter: grayscale(0.25);
+}
+
+.unavailable-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  z-index: 4;
+}
+
+.saved-farmer-card {
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  transition: var(--transition);
+}
+
+.saved-farmer-card:hover {
+  box-shadow: var(--shadow-sm);
+  border-color: var(--primary-light);
+}
+
+@media (max-width: 600px) {
+  .saved-farmer-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Feature 6: Farmer Earnings Chart Tooltip */
+.earnings-tooltip {
+  position: absolute;
+  padding: 6px 12px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #ffffff;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 100;
+  opacity: 0;
+  transform: translate(-50%, -100%);
+  transition: opacity 0.15s ease;
+  box-shadow: var(--shadow-md);
+  white-space: nowrap;
+}
+
+/* Feature 7: Search with Suggestions Dropdown */
+.search-suggestions-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  z-index: 1000;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.search-suggestion-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 14px 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.search-suggestion-clear-btn {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.search-suggestion-clear-btn:hover {
+  text-decoration: underline;
+}
+
+.search-suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  font-size: 0.92rem;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.search-suggestion-item:hover,
+.search-suggestion-item.active {
+  background: var(--surface-alt);
+}
+
+.search-suggestion-item b,
+.search-suggestion-item strong {
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.search-suggestion-badge {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border-light);
+}
+
+.search-suggestion-empty {
+  padding: 16px 14px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+/* Mobile Responsiveness down to 360px */
+@media (max-width: 480px) {
+  .nav-container {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .nav-actions-group {
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+  .lang-select {
+    padding: 4px 6px;
+    font-size: 0.78rem;
+  }
+  .theme-toggle-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 0.95rem;
+  }
+  .nav-cart-btn, .nav-fav-btn {
+    padding: 5px 8px;
+    font-size: 0.82rem;
+  }
+  .search-suggestions-dropdown {
+    max-height: 260px;
+  }
+  .earnings-summary-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .earnings-chart-container {
+    min-height: 220px;
+    padding: 8px;
+  }
+  .earnings-period-toggle {
+    width: 100%;
+    display: flex;
+  }
+  .earnings-toggle-btn {
+    flex: 1;
+    text-align: center;
+  }
+  .saved-farmer-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .market-price-stat-grid {
+    grid-template-columns: 1fr;
+  }
+}

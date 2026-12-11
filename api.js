@@ -203,6 +203,83 @@
           method: "POST"
         });
       }
+    },
+
+    // Reviews and Ratings endpoints
+    reviews: {
+      async create(reviewData) {
+        return apiFetch("/api/reviews", {
+          method: "POST",
+          body: JSON.stringify(reviewData)
+        });
+      },
+
+      async getForProduce(produceId, queryParams = {}) {
+        const searchParams = new URLSearchParams();
+        if (queryParams.page) searchParams.append("page", queryParams.page);
+        if (queryParams.limit) searchParams.append("limit", queryParams.limit);
+        const qs = searchParams.toString();
+        return apiFetch(`/api/reviews/produce/${encodeURIComponent(produceId)}${qs ? "?" + qs : ""}`);
+      },
+
+      async getForFarmer(farmerId, limit = 5) {
+        return apiFetch(`/api/reviews/farmer/${encodeURIComponent(farmerId)}?limit=${limit}`);
+      },
+
+      async getForOrder(orderId) {
+        return apiFetch(`/api/reviews/order/${encodeURIComponent(orderId)}`);
+      }
+    },
+
+    // Market Prices endpoints
+    marketPrices: {
+      async get(params = {}) {
+        const sp = new URLSearchParams();
+        if (params.crop) sp.append("crop", params.crop);
+        if (params.unit) sp.append("unit", params.unit);
+        if (params.period) sp.append("period", params.period);
+        if (params.exclude_farmer_id) sp.append("exclude_farmer_id", params.exclude_farmer_id);
+        const qs = sp.toString();
+        return apiFetch(`/api/market-prices${qs ? "?" + qs : ""}`);
+      }
+    },
+
+    // Favorites endpoints
+    favorites: {
+      async list() {
+        return apiFetch("/api/favorites");
+      },
+
+      async add(payload) {
+        return apiFetch("/api/favorites", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+      },
+
+      async remove(params) {
+        const sp = new URLSearchParams();
+        if (params.produceId || params.produce_id) sp.append("produceId", params.produceId || params.produce_id);
+        if (params.farmerId || params.farmer_id) sp.append("farmerId", params.farmerId || params.farmer_id);
+        const qs = sp.toString();
+        return apiFetch(`/api/favorites${qs ? "?" + qs : ""}`, {
+          method: "DELETE"
+        });
+      }
+    },
+
+    // Farmer endpoints (Feature 6)
+    farmer: {
+      async getEarnings(period = "weekly") {
+        return apiFetch(`/api/farmer/earnings?period=${encodeURIComponent(period)}`);
+      }
+    },
+
+    // Search endpoints (Feature 7)
+    search: {
+      async suggestions(q) {
+        return apiFetch(`/api/search/suggestions?q=${encodeURIComponent(q)}`);
+      }
     }
   };
 

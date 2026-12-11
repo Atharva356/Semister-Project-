@@ -11,6 +11,11 @@ from logger import configure_logging
 from routes.produce import produce_bp
 from routes.orders import orders_bp
 from routes.notifications import notifications_bp
+from routes.reviews import reviews_bp
+from routes.market_prices import market_prices_bp
+from routes.favorites import favorites_bp
+from routes.farmer import farmer_bp
+from routes.search import search_bp
 
 # Configure structured JSON logging
 logger = configure_logging(debug=Config.DEBUG)
@@ -41,6 +46,11 @@ def create_app(config_class=Config) -> Flask:
     app.register_blueprint(produce_bp, url_prefix="/api/produce")
     app.register_blueprint(orders_bp, url_prefix="/api/orders")
     app.register_blueprint(notifications_bp, url_prefix="/api/notifications")
+    app.register_blueprint(reviews_bp, url_prefix="/api/reviews")
+    app.register_blueprint(market_prices_bp, url_prefix="/api/market-prices")
+    app.register_blueprint(favorites_bp, url_prefix="/api/favorites")
+    app.register_blueprint(farmer_bp, url_prefix="/api/farmer")
+    app.register_blueprint(search_bp, url_prefix="/api/search")
 
     # --------------------------------------------------------------------------
     # Request Logging

@@ -6,6 +6,19 @@
   <title>Buyer Marketplace — AgriMandi</title>
   <meta name="description" content="Browse and purchase farm-fresh agricultural crops directly from local farmers." />
   <link rel="stylesheet" href="style.css" />
+  <script>
+    (function() {
+      const savedTheme = localStorage.getItem('agrimandi_theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+      const savedLang = localStorage.getItem('agrimandi_lang') || 'en';
+      document.documentElement.setAttribute('lang', savedLang);
+    })();
+  </script>
 </head>
 <body class="has-mobile-nav">
 
@@ -19,13 +32,26 @@
 
       <nav>
         <ul class="nav-menu">
-          <li><a href="index.html" class="nav-link">Home</a></li>
-          <li><a href="buyer-dashboard.html" class="nav-link active">Marketplace</a></li>
-          <li><a href="orders.html" class="nav-link">My Orders</a></li>
+          <li><a href="index.html" class="nav-link" data-i18n="nav.home">Home</a></li>
+          <li><a href="buyer-dashboard.html" class="nav-link active" data-i18n="nav.marketplace">Marketplace</a></li>
+          <li><a href="orders.html" class="nav-link" data-i18n="nav.orders">My Orders</a></li>
+          <li><a href="saved.html" class="nav-link" data-i18n="nav.saved">Saved</a></li>
         </ul>
       </nav>
 
       <div class="nav-auth-buttons">
+        <!-- Language Selector (Feature 3) -->
+        <select class="form-select lang-select" aria-label="Select Language">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="mr">मराठी</option>
+        </select>
+
+        <!-- Dark Mode Toggle Button (Feature 5) -->
+        <button type="button" class="theme-toggle-btn" aria-label="Toggle Dark Mode" title="Toggle Dark/Light Mode">
+          <span class="theme-icon">🌙</span>
+        </button>
+
         <!-- Notification Bell -->
         <div class="nav-notif-container" id="navNotifContainer">
           <button type="button" class="nav-bell-btn" id="navBellBtn" aria-label="Notifications" title="Notifications">
@@ -45,14 +71,20 @@
           </div>
         </div>
 
+        <!-- Saved / Favorites Header Button (Feature 4) -->
+        <a href="saved.html" class="nav-fav-btn" id="navFavBtn" title="Saved Favourites">
+          ❤️ <span data-i18n="nav.saved">Saved</span>
+          <span class="fav-badge" id="navFavBadge">0</span>
+        </a>
+
         <!-- Cart Header Button -->
         <a href="cart.html" class="nav-cart-btn" id="navCartBtn" title="Shopping Cart">
-          🛒 Cart
+          🛒 <span data-i18n="nav.cart">Cart</span>
           <span class="cart-badge" id="navCartBadge">0</span>
         </a>
 
         <span id="navUserBadge" class="badge badge-green" style="display: none;"></span>
-        <a href="login.html" class="btn btn-outline btn-sm" id="navLoginBtn">Login</a>
+        <a href="login.html" class="btn btn-outline btn-sm" id="navLoginBtn" data-i18n="nav.login">Login</a>
       </div>
     </div>
   </header>
@@ -64,8 +96,8 @@
       <!-- Marketplace Header -->
       <div class="dashboard-header">
         <div class="dashboard-title-group">
-          <h1>Direct Farm Marketplace</h1>
-          <p>Browse fresh harvests directly from verified growers with zero middleman commissions.</p>
+          <h1 data-i18n="marketplace.title">Direct Farm Marketplace</h1>
+          <p data-i18n="marketplace.subtitle">Browse fresh harvests directly from verified growers with zero middleman commissions.</p>
         </div>
         <div id="resultsCount" style="color: var(--text-muted); font-weight: 600; font-size: 0.95rem;">
           Loading listings...
@@ -76,28 +108,31 @@
       <section class="filter-bar" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: end;">
         <!-- Search Input -->
         <div class="search-input-wrapper" style="grid-column: span 2;">
-          <label for="searchInput" class="form-label" style="font-size: 0.8rem; margin-bottom: 2px;">Search Crops / Region</label>
-          <div style="position: relative;">
+          <label for="searchInput" class="form-label" style="font-size: 0.8rem; margin-bottom: 2px;" data-i18n="marketplace.searchLabel">Search Crops / Region</label>
+          <div style="position: relative;" id="searchBoxWrapper">
             <span class="search-icon">🔍</span>
             <input 
               type="text" 
               id="searchInput" 
               class="form-control search-input" 
               placeholder="Search crop name, location, or farmer..." 
+              data-i18n-placeholder="marketplace.searchPlaceholder"
+              autocomplete="off"
             />
+            <div id="searchSuggestionsDropdown" class="search-suggestions-dropdown" style="display: none;" role="listbox"></div>
           </div>
         </div>
 
         <!-- Category Dropdown Filter -->
         <div>
-          <label for="categoryFilter" class="form-label" style="font-size: 0.8rem; margin-bottom: 2px;">Category</label>
+          <label for="categoryFilter" class="form-label" style="font-size: 0.8rem; margin-bottom: 2px;" data-i18n="marketplace.categoryLabel">Category</label>
           <select id="categoryFilter" class="form-select">
-            <option value="">All Categories</option>
-            <option value="Vegetables">Vegetables</option>
-            <option value="Fruits">Fruits</option>
-            <option value="Grains">Grains & Cereals</option>
-            <option value="Pulses">Pulses & Lentils</option>
-            <option value="Spices">Spices & Herbs</option>
+            <option value="" data-i18n="marketplace.allCategories">All Categories</option>
+            <option value="Vegetables" data-i18n="marketplace.vegetables">Vegetables</option>
+            <option value="Fruits" data-i18n="marketplace.fruits">Fruits</option>
+            <option value="Grains" data-i18n="marketplace.grains">Grains & Cereals</option>
+            <option value="Pulses" data-i18n="marketplace.pulses">Pulses & Lentils</option>
+            <option value="Spices" data-i18n="marketplace.spices">Spices & Herbs</option>
           </select>
         </div>
 
@@ -220,6 +255,20 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Product Detail & Reviews Modal -->
+  <div class="modal-overlay" id="productDetailModal">
+    <div class="modal-content" style="max-width: 720px; max-height: 90vh; overflow-y: auto;">
+      <div class="modal-header">
+        <h3 id="detailCropTitle">Crop Details & Verified Reviews</h3>
+        <button type="button" class="modal-close-btn" id="closeProductDetailModal" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body" id="productDetailBody">
+        <!-- Rendered dynamically by app.js -->
+        <div class="loading-spinner"></div>
+      </div>
     </div>
   </div>
 
