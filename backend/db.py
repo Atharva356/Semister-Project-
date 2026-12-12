@@ -1832,12 +1832,13 @@ class Database:
         produce_id = str(order.get("produceId") or order.get("produce_id") or "")
         farmer_id = str(order.get("farmerId") or order.get("farmer_id") or "")
         buyer_name = order.get("buyerName") or order.get("buyer_name") or "Verified Buyer"
+        order_uuid = str(order.get("id") or order_id)
 
         if Config.is_supabase_configured():
             try:
                 client = self.get_client(token)
                 rpc_res = client.rpc("submit_order_review", {
-                    "p_order_id": order_id,
+                    "p_order_id": order_uuid,
                     "p_rating": rating,
                     "p_comment": comment
                 }).execute()
@@ -1847,7 +1848,7 @@ class Database:
                 logger.warning(f"submit_order_review RPC failed, falling back to direct table insert: {e}")
                 try:
                     res = client.table("reviews").insert({
-                        "order_id": order_id,
+                        "order_id": order_uuid,
                         "produce_id": produce_id,
                         "farmer_id": farmer_id,
                         "buyer_id": buyer_id,
@@ -1879,8 +1880,12 @@ class Database:
         """Checks if a review exists for a specific order."""
         if Config.is_supabase_configured():
             try:
+                target_uuid = order_id
+                order_obj = self.get_order_by_id(order_id, token)
+                if order_obj and order_obj.get("id"):
+                    target_uuid = str(order_obj["id"])
                 client = self.get_client(token)
-                res = client.table("reviews").select("*").eq("order_id", order_id).limit(1).execute()
+                res = client.table("reviews").select("*").eq("order_id", target_uuid).limit(1).execute()
                 if res.data:
                     return serialize_review(res.data[0])
                 return None

@@ -18,7 +18,7 @@
 CREATE TABLE IF NOT EXISTS public.reviews (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     order_id UUID NOT NULL UNIQUE REFERENCES public.orders(id) ON DELETE CASCADE,
-    produce_id UUID NOT NULL REFERENCES public.produce(id) ON DELETE CASCADE,
+    produce_id TEXT NOT NULL REFERENCES public.produce(id) ON DELETE CASCADE,
     farmer_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     buyer_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     buyer_name TEXT NOT NULL DEFAULT 'Verified Buyer',
@@ -71,8 +71,11 @@ CREATE POLICY "Buyers can insert review for delivered order"
 -- ------------------------------------------------------------------------------
 -- 4. RPC FUNCTION: ATOMIC ORDER REVIEW SUBMISSION
 -- ------------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.submit_order_review(UUID, INTEGER, TEXT);
+DROP FUNCTION IF EXISTS public.submit_order_review(TEXT, INTEGER, TEXT);
+
 CREATE OR REPLACE FUNCTION public.submit_order_review(
-    p_order_id UUID,
+    p_order_id TEXT,
     p_rating INTEGER,
     p_comment TEXT DEFAULT NULL
 )
@@ -94,10 +97,10 @@ BEGIN
         RAISE EXCEPTION 'Comment cannot exceed 300 characters.';
     END IF;
 
-    -- Fetch and verify order
+    -- Fetch and verify order (supports both UUID id and human-readable order_id code)
     SELECT * INTO v_order
     FROM public.orders
-    WHERE id = p_order_id;
+    WHERE order_id = p_order_id OR id::TEXT = p_order_id;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Order not found.';
@@ -112,12 +115,12 @@ BEGIN
     END IF;
 
     -- Verify no existing review
-    IF EXISTS (SELECT 1 FROM public.reviews WHERE order_id = p_order_id) THEN
+    IF EXISTS (SELECT 1 FROM public.reviews WHERE order_id = v_order.id) THEN
         RAISE EXCEPTION 'This order has already been reviewed.';
     END IF;
 
     -- Lookup buyer name from profiles
-    SELECT COALESCE(name, 'Verified Buyer') INTO v_buyer_name
+    SELECT COALESCE(full_name, 'Verified Buyer') INTO v_buyer_name
     FROM public.profiles
     WHERE id = auth.uid();
 
@@ -150,4 +153,4 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
-GRANT EXECUTE ON FUNCTION public.submit_order_review(UUID, INTEGER, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.submit_order_review(TEXT, INTEGER, TEXT) TO authenticated;
