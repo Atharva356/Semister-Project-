@@ -436,7 +436,15 @@ async function initiateRazorpayPaymentFlow(orderIds, { onSuccess, onFailure } = 
   const session = createResp.data;
 
   // Live Razorpay Checkout Mode
-  if (session.mode === "live" && typeof window.Razorpay === "function") {
+  if (session.mode === "live") {
+    if (typeof window.Razorpay !== "function") {
+      const msg = "Razorpay Checkout SDK could not load. Please refresh or check your browser settings.";
+      showToast(msg, "error");
+      await window.agriMandiApi.payments.fail(session.razorpayOrderId, msg);
+      if (typeof onFailure === "function") onFailure(msg);
+      return;
+    }
+
     let handled = false;
     const rzp = new window.Razorpay({
       key: session.keyId,
